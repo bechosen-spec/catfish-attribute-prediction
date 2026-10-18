@@ -1,0 +1,161 @@
+{
+  "version": "0.1.0-experimental",
+  "seed": 20261018,
+  "architecture": "MobileNetV2 ImageNet backbone + global average pooling + dropout(0.30) + 3-way softmax",
+  "selected_checkpoint_phase": "fine_tune",
+  "validation_loss_by_phase": {
+    "frozen_head": 0.5165346264839172,
+    "fine_tune": 0.49255070090293884
+  },
+  "class_order": [
+    "catfish",
+    "other_fish",
+    "non_fish"
+  ],
+  "split_counts": {
+    "train": {
+      "catfish": 498,
+      "other_fish": 392,
+      "non_fish": 119
+    },
+    "validation": {
+      "catfish": 51,
+      "other_fish": 40,
+      "non_fish": 26
+    },
+    "test": {
+      "catfish": 55,
+      "other_fish": 37,
+      "non_fish": 26
+    }
+  },
+  "class_weights": {
+    "0": 0.6753681392235609,
+    "1": 0.8579931972789115,
+    "2": 2.8263305322128853
+  },
+  "catfish_acceptance_threshold_selected_on_validation": 0.9500000000000006,
+  "validation": {
+    "confusion_matrix_rows_actual_columns_predicted": [
+      [
+        15,
+        6,
+        30
+      ],
+      [
+        0,
+        36,
+        4
+      ],
+      [
+        0,
+        3,
+        23
+      ]
+    ],
+    "per_class": {
+      "catfish": {
+        "precision": 1.0,
+        "recall": 0.29411764705882354,
+        "f1": 0.45454545454545453,
+        "support": 51
+      },
+      "other_fish": {
+        "precision": 0.8,
+        "recall": 0.9,
+        "f1": 0.8470588235294118,
+        "support": 40
+      },
+      "non_fish": {
+        "precision": 0.40350877192982454,
+        "recall": 0.8846153846153846,
+        "f1": 0.5542168674698795,
+        "support": 26
+      }
+    },
+    "macro_f1": 0.6186070485149152,
+    "accuracy": 0.6324786324786325,
+    "catfish_false_rejection_rate": 0.7058823529411764,
+    "other_fish_false_acceptance_rate": 0.0,
+    "non_fish_false_acceptance_rate": 0.0
+  },
+  "held_out_test": {
+    "confusion_matrix_rows_actual_columns_predicted": [
+      [
+        26,
+        7,
+        22
+      ],
+      [
+        0,
+        32,
+        5
+      ],
+      [
+        1,
+        2,
+        23
+      ]
+    ],
+    "per_class": {
+      "catfish": {
+        "precision": 0.9629629629629629,
+        "recall": 0.4727272727272727,
+        "f1": 0.6341463414634146,
+        "support": 55
+      },
+      "other_fish": {
+        "precision": 0.7804878048780488,
+        "recall": 0.8648648648648649,
+        "f1": 0.8205128205128206,
+        "support": 37
+      },
+      "non_fish": {
+        "precision": 0.46,
+        "recall": 0.8846153846153846,
+        "f1": 0.605263157894737,
+        "support": 26
+      }
+    },
+    "macro_f1": 0.686640773290324,
+    "accuracy": 0.6864406779661016,
+    "catfish_false_rejection_rate": 0.5272727272727273,
+    "other_fish_false_acceptance_rate": 0.0,
+    "non_fish_false_acceptance_rate": 0.038461538461538464
+  },
+  "cpu_inference": {
+    "device": "CPU",
+    "samples": 50,
+    "median_ms": 190.9261749999871,
+    "p95_ms": 196.31458700001758
+  },
+  "existing_imagenet_validator_on_same_test": {
+    "catfish_acceptance_rate": 0.16363636363636364,
+    "other_fish_false_acceptance_rate": 0.24324324324324326,
+    "non_fish_false_acceptance_rate": 0.11538461538461539,
+    "note": "Existing ImageNet validator is binary fish-presence logic and has no catfish class."
+  },
+  "release_criteria": {
+    "macro_f1_min": 0.85,
+    "catfish_recall_min": 0.9,
+    "other_fish_false_acceptance_max": 0.05,
+    "non_fish_false_acceptance_max": 0.02,
+    "median_cpu_inference_ms_max": 250.0,
+    "held_out_images_per_class_min": 50,
+    "independent_representative_farm_upload_set_required": true,
+    "cross_split_duplicate_candidates_allowed": 0
+  },
+  "release_checks": {
+    "macro_f1": false,
+    "catfish_recall": false,
+    "other_fish_false_acceptance": true,
+    "non_fish_false_acceptance": false,
+    "median_cpu_inference": true,
+    "held_out_images_per_class": false,
+    "independent_representative_farm_upload_set": false,
+    "cross_split_duplicate_candidates": false
+  },
+  "release_approved": false,
+  "integration_status": "not activated",
+  "model_sha256": "90635b19a285b38a0a7725f7bfcaf8768af3d7a730c152cf0389c239cf595dd9"
+}

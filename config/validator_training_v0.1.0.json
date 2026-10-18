@@ -1,0 +1,24 @@
+{
+  "version": "0.1.0-experimental",
+  "seed": 20261018,
+  "class_names": ["catfish", "other_fish", "non_fish"],
+  "input_size": [224, 224],
+  "backbone": "MobileNetV2",
+  "pretrained_weights": "ImageNet",
+  "batch_size": 32,
+  "head_epochs": 12,
+  "fine_tune_epochs": 6,
+  "head_learning_rate": 0.001,
+  "fine_tune_learning_rate": 0.00001,
+  "early_stopping_patience": 3,
+  "release_criteria_defined_before_training": {
+    "macro_f1_min": 0.85,
+    "catfish_recall_min": 0.90,
+    "other_fish_false_acceptance_max": 0.05,
+    "non_fish_false_acceptance_max": 0.02,
+    "median_cpu_inference_ms_max": 250.0,
+    "held_out_images_per_class_min": 50,
+    "independent_representative_farm_upload_set_required": true,
+    "cross_split_duplicate_candidates_allowed": 0
+  }
+}
