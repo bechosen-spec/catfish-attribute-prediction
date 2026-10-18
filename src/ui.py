@@ -500,15 +500,13 @@ def render_empty_state() -> None:
 
 def render_validation_details(result: ValidationResult) -> None:
     """Render accepted, uncertain, and rejected states without colour-only meaning."""
-    label = escape(result.detected_label.title())
     reason = escape(result.reason)
     if result.is_valid:
         st.markdown(
             '<div class="state-card state-success"><h3>✓ Fish validation passed</h3>'
-            f"<p>Likely category: <strong>{label}</strong> · Validation confidence: "
-            f"<strong>{result.confidence:.1%}</strong></p>"
-            "<small>The image can proceed to attribute estimation. The validator "
-            "confirms a likely fish, not specifically a catfish species.</small></div>",
+            f"<p>Generic fish-screening score: <strong>{result.confidence:.1%}</strong></p>"
+            "<small>This separate ImageNet check only permits attribute estimation; "
+            "it is not a catfish species label or growth-stage confidence.</small></div>",
             unsafe_allow_html=True,
         )
     elif result.status == "uncertain":

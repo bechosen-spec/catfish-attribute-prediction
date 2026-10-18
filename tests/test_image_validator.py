@@ -45,3 +45,24 @@ def test_dominant_but_uncertain_non_fish_label_cannot_pass():
     )
     assert result.is_valid is False
     assert result.status == "uncertain"
+
+
+def test_catfish_domain_mismatch_is_explained_without_bypassing_gate():
+    # Mirrors the repository's adult catfish-named sample result: ImageNet has
+    # no catfish category, so an unrelated, low-confidence top label is uncertain.
+    result = interpret_labels(
+        [("kite", 0.1747), ("hummingbird", 0.1004), ("slug", 0.0846)]
+    )
+
+    assert result.is_valid is False
+    assert result.status == "uncertain"
+    assert "ImageNet has no catfish class" in result.reason
+    assert "No growth-stage prediction was run" in result.reason
+
+
+def test_confident_non_fish_rejection_explains_catfish_validator_limit():
+    result = interpret_labels([("sports_car", 0.84), ("car_wheel", 0.08)])
+
+    assert result.status == "rejected"
+    assert "ImageNet has no catfish class" in result.reason
+    assert "No growth-stage prediction was run" in result.reason

@@ -181,18 +181,23 @@ def interpret_labels(labels: list[tuple[str, float]]) -> ValidationResult:
     ):
         return ValidationResult(
             True, True, fish_total, best_fish[0].replace("_", " "),
-            "A fish-related ImageNet category was detected. Validation confirms a likely fish, not specifically a catfish.",
+            "The generic ImageNet screen found fish-related visual evidence. "
+            "This confirms only a likely fish, not catfish species or growth stage.",
             "accepted",
         )
     if top_score >= CONFIDENT_NON_FISH_THRESHOLD and not fish_is_top_label:
         return ValidationResult(
             False, False, top_score, top_label.replace("_", " "),
-            "No fish was detected in this image. Please upload a clear photograph containing one fish.",
+            "The generic ImageNet screen did not detect one of its supported fish "
+            "categories. Genuine catfish can be rejected because ImageNet has no "
+            "catfish class. No growth-stage prediction was run.",
             "rejected",
         )
     return ValidationResult(
         False, False, fish_total, top_label.replace("_", " "),
-        "We could not confidently confirm that this image contains a fish. Try another image with the fish centred and clearly visible.",
+        "The generic ImageNet screen could not confirm fish presence. Genuine "
+        "catfish can remain uncertain because ImageNet has no catfish class. Try "
+        "a clear, centred side-view image. No growth-stage prediction was run.",
         "uncertain",
     )
 

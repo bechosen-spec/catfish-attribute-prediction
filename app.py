@@ -1,17 +1,22 @@
 """Database-backed Streamlit entry point; inference modules remain unchanged."""
 from __future__ import annotations
-import json
 import logging
 import pandas as pd
 import streamlit as st
 from sqlalchemy import select
 from src.auth import AuthError, authenticate, change_password, initialize_configured_admin, register
 from src.config import APP_TITLE, CLASS_CONFIDENCE_WARNING, LOGO_PATH
-from src.database import AdminAuditLog, DatabaseUnavailableError, Experiment, User, database_diagnostic, init_database, session_scope
+from src.database import AdminAuditLog, DatabaseUnavailableError, User, database_diagnostic, init_database, session_scope
 from src.image_validator import ValidationModelLoadError, load_validation_model
 from src.model import load_prediction_model
 from src.prediction import predict_attributes
-from src.services import admin_stats, run_experiment, user_experiments
+from src.services import (
+    admin_stats,
+    all_experiments,
+    run_experiment,
+    user_experiment,
+    user_experiments,
+)
 from src.runtime_secrets import read_secret
 from src.ui import apply_styles, render_disclaimer, render_footer, render_hero, render_preview, render_results, render_validation_details
 
@@ -104,11 +109,35 @@ def predict(user):
 def history(user):
     st.header("Experiment history")
     with session_scope() as s: rows=user_experiments(s,user.id)
-    data=[{"ID":x.id,"Date":x.submitted_at,"Status":x.status,"Stage":x.prediction.growth_stage if x.prediction else "—","Weight (g)":x.prediction.weight_g if x.prediction else None} for x in rows]
+    data=[{"ID":x.id,"Date":x.submitted_at,"Status":x.status,"Stage":x.growth_stage.title() if x.growth_stage else "—","Weight (g)":x.weight_g} for x in rows]
     st.dataframe(pd.DataFrame(data),use_container_width=True,hide_index=True)
-    if rows:
-        x=next(x for x in rows if x.id==st.selectbox("Open experiment",[x.id for x in rows]))
-        st.json({"validation":x.validation.reason if x.validation else None,"prediction":json.loads(x.prediction.probabilities_json) if x.prediction else None,"model":x.prediction.model_version.identifier if x.prediction else None,"processing_ms":x.processing_ms})
+    if not rows:
+        st.info("No experiments have been recorded yet.")
+        return
+    experiment_id=st.selectbox("Open experiment",[x.id for x in rows])
+    with session_scope() as s: detail=user_experiment(s,user.id,experiment_id)
+    if detail is None:
+        st.error("This experiment is unavailable.")
+        return
+    st.json(experiment_detail_payload(detail))
+
+
+def experiment_detail_payload(detail):
+    return {
+        "user":{"id":detail.user_id,"username":detail.username},
+        "status":detail.status,
+        "validation":{"status":detail.validation_status,"reason":detail.validation_reason},
+        "prediction":({
+            "growth_stage":detail.growth_stage.title(),
+            "confidence":detail.prediction_confidence,
+            "probabilities":detail.probabilities,
+            "standard_length_cm":detail.standard_length_cm,
+            "total_length_cm":detail.total_length_cm,
+            "weight_g":detail.weight_g,
+        } if detail.growth_stage else None),
+        "model":detail.model_identifier,
+        "processing_ms":detail.processing_ms,
+    }
 def profile(user):
     st.header("My profile")
     with st.form("profile"):
@@ -136,13 +165,20 @@ def admin(user,page):
             if chosen.role=="USER" and st.button("Disable" if chosen.is_active else "Reactivate"):
                 chosen.is_active=not chosen.is_active; s.add(AdminAuditLog(admin_user_id=user.id,action="account_status_changed",target_type="user",target_id=str(chosen.id),details=str(chosen.is_active))); st.success("Account updated.")
         elif page=="All experiments":
-            exps=s.scalars(select(Experiment).order_by(Experiment.submitted_at.desc())).all(); q=st.text_input("Search username or experiment ID").lower(); status=st.selectbox("Status",["All","SUCCESS","REJECTED","FAILED"])
-            rows=[{"Experiment ID":x.id,"User ID":x.user_id,"Username":x.owner.username,"Date":x.submitted_at,"Status":x.status,"Stage":x.prediction.growth_stage if x.prediction else "—","Weight (g)":x.prediction.weight_g if x.prediction else None,"Model":x.prediction.model_version.identifier if x.prediction else None} for x in exps]
+            exps=all_experiments(s); q=st.text_input("Search username or experiment ID").lower(); status=st.selectbox("Status",["All","SUCCESS","REJECTED","FAILED"])
+            rows=[{"Experiment ID":x.id,"User ID":x.user_id,"Username":x.username,"Date":x.submitted_at,"Status":x.status,"Stage":x.growth_stage.title() if x.growth_stage else "—","Weight (g)":x.weight_g,"Model":x.model_identifier} for x in exps]
             if q: rows=[r for r in rows if q in str(r["Experiment ID"]).lower() or q in r["Username"].lower()]
             if status!="All": rows=[r for r in rows if r["Status"]==status]
             df=pd.DataFrame(rows); st.dataframe(df,use_container_width=True,hide_index=True); st.download_button("Export CSV",df.to_csv(index=False),"experiments.csv","text/csv")
+            visible_ids=[row["Experiment ID"] for row in rows]
+            if visible_ids:
+                experiment_id=st.selectbox("Open experiment",visible_ids,key="admin_experiment_detail")
+                detail=next(record for record in exps if record.id==experiment_id)
+                st.json(experiment_detail_payload(detail))
+            else:
+                st.info("No experiments match the selected filters.")
         elif page=="Experiment analytics":
-            exps=s.scalars(select(Experiment).where(Experiment.status=="SUCCESS")).all(); data=[{"date":x.submitted_at.date(),"stage":x.prediction.growth_stage,"weight":x.prediction.weight_g,"user":x.owner.username} for x in exps]
+            exps=all_experiments(s,successful_only=True); data=[{"date":x.submitted_at.date(),"stage":x.growth_stage.title(),"weight":x.weight_g,"user":x.username} for x in exps]
             if not data: st.info("No successful predictions yet.")
             else:
                 df=pd.DataFrame(data); st.caption("All values are model-generated estimates."); st.line_chart(df.groupby("date").size()); st.bar_chart(df.groupby("stage").size()); st.bar_chart(df.groupby("stage")["weight"].mean()); st.bar_chart(df.groupby("user").size())

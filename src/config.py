@@ -13,6 +13,8 @@ WEIGHTS_PATH = ROOT_DIR / "InceptionV3_best_model.weights.h5"
 
 APP_TITLE = "Catfish Attribute Estimator"
 MODEL_INPUT_SIZE = (224, 224)
+# Archived training outputs record class indices as 0=Fingerling, 1=Juvenile,
+# 2=Adult. This order must stay aligned with the supplied checkpoint.
 CLASS_NAMES = ("fingerling", "juvenile", "adult")
 
 SUPPORTED_FORMATS = {"JPEG", "PNG"}

@@ -20,6 +20,23 @@ def test_prediction_output_structure():
 
 
 @pytest.mark.parametrize(
+    ("class_index", "expected_stage"),
+    [(0, "fingerling"), (1, "juvenile"), (2, "adult")],
+)
+def test_checkpoint_class_index_contract(class_index, expected_stage):
+    probabilities = np.zeros((1, 3), dtype=float)
+    probabilities[0, class_index] = 1.0
+
+    result = parse_outputs(
+        [probabilities, np.array([[12.5, 15.2, 210.0]])]
+    )
+
+    assert result.growth_stage == expected_stage
+    assert tuple(result.probabilities) == ("fingerling", "juvenile", "adult")
+    assert not {"barracouta", "kite", "beetle"} & set(result.probabilities)
+
+
+@pytest.mark.parametrize(
     "outputs",
     [
         [np.array([[0.2, 0.8]]), np.array([[1.0, 2.0, 3.0]])],

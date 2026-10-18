@@ -8,7 +8,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import src.services as services
-from src.database import Base
+from src.database import (
+    Base,
+    Experiment,
+    ImageValidationResult,
+    ModelVersion,
+    PredictionResultRecord,
+)
 from src.image_validator import ValidationResult
 from src.prediction import PredictionResult
 
@@ -57,3 +63,113 @@ def test_successful_submission_persists_prediction_and_model_version(session, mo
     assert prediction == result
     assert experiment.prediction.growth_stage == "juvenile"
     assert experiment.prediction.model_version.identifier == services.MODEL_IDENTIFIER
+
+
+def test_user_history_records_remain_readable_after_session_close():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    setup = factory()
+    from src.auth import register
+
+    owner = register(
+        setup,
+        "History Owner",
+        "history-owner",
+        "owner@example.com",
+        "long-password",
+        "long-password",
+    )
+    other = register(
+        setup,
+        "Other User",
+        "other-user",
+        "other@example.com",
+        "long-password",
+        "long-password",
+    )
+    setup.flush()
+    model = ModelVersion(identifier="test-model", description="test")
+    accepted = Experiment(user_id=owner.id, status="SUCCESS", processing_ms=15)
+    accepted.validation = ImageValidationResult(
+        is_valid=True,
+        is_fish=True,
+        confidence=0.8,
+        detected_label="tench",
+        reason="accepted",
+        status="accepted",
+    )
+    accepted.prediction = PredictionResultRecord(
+        model_version=model,
+        growth_stage="adult",
+        confidence=0.9,
+        probabilities_json='{"fingerling": 0.02, "juvenile": 0.08, "adult": 0.9}',
+        standard_length_cm=25.0,
+        total_length_cm=30.0,
+        weight_g=500.0,
+    )
+    rejected = Experiment(user_id=owner.id, status="REJECTED", processing_ms=4)
+    rejected.validation = ImageValidationResult(
+        is_valid=False,
+        is_fish=False,
+        confidence=0.4,
+        detected_label="sports car",
+        reason="not a supported fish category",
+        status="rejected",
+    )
+    other_experiment = Experiment(user_id=other.id, status="FAILED")
+    setup.add_all([accepted, rejected, other_experiment])
+    setup.commit()
+    owner_id, other_id, accepted_id = owner.id, other.id, accepted.id
+    setup.close()
+
+    read = factory()
+    history = services.user_experiments(read, owner_id)
+    detail = services.user_experiment(read, owner_id, accepted_id)
+    forbidden = services.user_experiment(read, other_id, accepted_id)
+    read.close()
+
+    # Every access below happens after Session.close(); ORM relationships would
+    # raise DetachedInstanceError here, while the immutable read model remains safe.
+    assert {record.status for record in history} == {"SUCCESS", "REJECTED"}
+    assert detail.growth_stage == "adult"
+    assert detail.model_identifier == "test-model"
+    assert detail.probabilities["adult"] == pytest.approx(0.9)
+    assert forbidden is None
+
+
+def test_admin_history_includes_all_users_and_empty_history_is_safe():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    setup = factory()
+    from src.auth import register
+
+    first = register(
+        setup, "First User", "first-user", "first@example.com",
+        "long-password", "long-password"
+    )
+    second = register(
+        setup, "Second User", "second-user", "second@example.com",
+        "long-password", "long-password"
+    )
+    empty = register(
+        setup, "Empty User", "empty-user", "empty@example.com",
+        "long-password", "long-password"
+    )
+    setup.flush()
+    setup.add_all([
+        Experiment(user_id=first.id, status="REJECTED"),
+        Experiment(user_id=second.id, status="FAILED"),
+    ])
+    setup.commit()
+    empty_id = empty.id
+    setup.close()
+
+    read = factory()
+    all_records = services.all_experiments(read)
+    empty_records = services.user_experiments(read, empty_id)
+    read.close()
+
+    assert {record.username for record in all_records} == {"first-user", "second-user"}
+    assert empty_records == []
