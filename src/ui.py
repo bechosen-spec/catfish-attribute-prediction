@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from html import escape
-from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
-from PIL import Image
 
 from src.image_validator import ValidationResult
 from src.prediction import PredictionResult
+from src.preview import PreviewError, prepare_preview
 
 
 def apply_styles() -> None:
@@ -464,10 +463,11 @@ def render_input_header() -> None:
 def render_preview(data: bytes, filename: str) -> None:
     """Render image preview and concise metadata."""
     try:
-        with Image.open(BytesIO(data)) as image:
-            image_format = image.format or "Image"
-            dimensions = f"{image.width} × {image.height} px"
-    except Exception:
+        preview = prepare_preview(data)
+        image_format = preview.image_format
+        dimensions = f"{preview.image.width} × {preview.image.height} px"
+    except PreviewError:
+        preview = None
         image_format = "Unverified"
         dimensions = "Dimensions unavailable"
     file_size = _format_bytes(len(data))
@@ -480,7 +480,10 @@ def render_preview(data: bytes, filename: str) -> None:
         "</div></div>",
         unsafe_allow_html=True,
     )
-    st.image(data, caption=filename, use_container_width=True)
+    if preview is not None:
+        st.image(preview.image, caption=filename, width="stretch")
+    else:
+        st.info("Preview unavailable. The file will still be checked before analysis.")
     st.markdown("</div>", unsafe_allow_html=True)
 
 
