@@ -11,6 +11,8 @@ from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from src.config import MAX_FILE_BYTES, SUPPORTED_FORMATS
+
 
 class PreviewError(ValueError):
     """Raised when an upload cannot be decoded for display."""
@@ -31,9 +33,15 @@ def prepare_preview(data: bytes) -> PreparedPreview:
     pixels are composited onto white so RGBA and palette PNGs render
     consistently in Streamlit and browsers.
     """
+    if not data:
+        raise PreviewError("The selected file is empty.")
+    if len(data) > MAX_FILE_BYTES:
+        raise PreviewError("The selected image is larger than the 10 MB limit.")
     try:
         with Image.open(BytesIO(data)) as source:
             image_format = source.format or "Image"
+            if image_format not in SUPPORTED_FORMATS:
+                raise PreviewError("Only JPEG and PNG images are supported.")
             source.load()
             oriented = ImageOps.exif_transpose(source)
 
@@ -47,5 +55,7 @@ def prepare_preview(data: bytes) -> PreparedPreview:
 
             rendered.load()
             return PreparedPreview(image=rendered.copy(), image_format=image_format)
+    except PreviewError:
+        raise
     except (OSError, SyntaxError, UnidentifiedImageError, ValueError) as exc:
         raise PreviewError("The selected file could not be decoded for preview.") from exc

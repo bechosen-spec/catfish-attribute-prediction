@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from src.preview import PreviewError, prepare_preview
+from src.preprocessing import load_image, prepare_prediction_input
 
 
 def _encoded(image: Image.Image, image_format: str, **save_options: object) -> bytes:
@@ -69,3 +70,20 @@ def test_prepare_preview_returns_image_detached_from_upload_buffer() -> None:
 def test_prepare_preview_rejects_invalid_bytes() -> None:
     with pytest.raises(PreviewError, match="could not be decoded"):
         prepare_preview(b"not an image")
+
+
+def test_prepare_preview_rejects_unsupported_decodable_format() -> None:
+    data = _encoded(Image.new("RGB", (10, 10), "blue"), "GIF")
+
+    with pytest.raises(PreviewError, match="Only JPEG and PNG"):
+        prepare_preview(data)
+
+
+def test_preview_does_not_exhaust_bytes_needed_by_prediction() -> None:
+    data = _encoded(Image.new("RGB", (240, 200), (30, 120, 180)), "JPEG")
+
+    preview = prepare_preview(data)
+    batch = prepare_prediction_input(load_image(data))
+
+    assert preview.image.size == (240, 200)
+    assert batch.shape == (1, 224, 224, 3)

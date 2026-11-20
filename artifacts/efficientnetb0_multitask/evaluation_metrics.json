@@ -1,0 +1,152 @@
+{
+  "image_level": {
+    "classification": {
+      "accuracy": 0.9649122807017544,
+      "balanced_accuracy": 0.9675925925925926,
+      "macro_f1": 0.9675925925925926,
+      "weighted_f1": 0.9649122807017544,
+      "confusion_matrix": [
+        [
+          17,
+          1,
+          0
+        ],
+        [
+          1,
+          23,
+          0
+        ],
+        [
+          0,
+          0,
+          15
+        ]
+      ],
+      "per_class": {
+        "fingerling": {
+          "precision": 0.9444444444444444,
+          "recall": 0.9444444444444444,
+          "f1-score": 0.9444444444444444,
+          "support": 18.0
+        },
+        "juvenile": {
+          "precision": 0.9583333333333334,
+          "recall": 0.9583333333333334,
+          "f1-score": 0.9583333333333334,
+          "support": 24.0
+        },
+        "adult": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 15.0
+        },
+        "accuracy": 0.9649122807017544,
+        "macro avg": {
+          "precision": 0.9675925925925926,
+          "recall": 0.9675925925925926,
+          "f1-score": 0.9675925925925926,
+          "support": 57.0
+        },
+        "weighted avg": {
+          "precision": 0.9649122807017544,
+          "recall": 0.9649122807017544,
+          "f1-score": 0.9649122807017544,
+          "support": 57.0
+        }
+      }
+    },
+    "regression": {
+      "standard_length_cm": {
+        "mae": 7.838948795251678,
+        "rmse": 10.402570449033583,
+        "r2": 0.6114166298004065
+      },
+      "total_length_cm": {
+        "mae": 7.871812693277994,
+        "rmse": 10.12007441428889,
+        "r2": 0.7184767243126318
+      },
+      "weight_g": {
+        "mae": 196.4445283262353,
+        "rmse": 381.57956582868815,
+        "r2": 0.37618375123008696
+      }
+    }
+  },
+  "fish_level": {
+    "classification": {
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "macro_f1": 1.0,
+      "weighted_f1": 1.0,
+      "confusion_matrix": [
+        [
+          6,
+          0,
+          0
+        ],
+        [
+          0,
+          8,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "per_class": {
+        "fingerling": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 6.0
+        },
+        "juvenile": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 8.0
+        },
+        "adult": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 5.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 19.0
+        },
+        "weighted avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 19.0
+        }
+      }
+    },
+    "regression": {
+      "standard_length_cm": {
+        "mae": 6.809102063429982,
+        "rmse": 8.861141554082561,
+        "r2": 0.7180434239786594
+      },
+      "total_length_cm": {
+        "mae": 6.977316023174086,
+        "rmse": 8.490521339538219,
+        "r2": 0.8018401745937677
+      },
+      "weight_g": {
+        "mae": 161.73309967643337,
+        "rmse": 330.3038779181887,
+        "r2": 0.532572985055475
+      }
+    }
+  }
+}

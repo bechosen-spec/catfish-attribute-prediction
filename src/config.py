@@ -9,12 +9,22 @@ DATA_DIR = Path(os.getenv("CATFISH_DATA_DIR", ROOT_DIR / "data"))
 SQLITE_DATABASE_PATH = DATA_DIR / "catfish.db"
 PRIVATE_IMAGE_DIR = DATA_DIR / "private_images"
 LOGO_PATH = ASSETS_DIR / "logo.jpeg"
-WEIGHTS_PATH = ROOT_DIR / "InceptionV3_best_model.weights.h5"
+ARTIFACT_DIR = Path(
+    os.getenv(
+        "CATFISH_ARTIFACT_DIR",
+        ROOT_DIR / "artifacts" / "efficientnetb0_multitask",
+    )
+)
+MODEL_PATH = ARTIFACT_DIR / "model.keras"
+CLASS_NAMES_PATH = ARTIFACT_DIR / "class_names.json"
+SCALERS_PATH = ARTIFACT_DIR / "biometric_scalers.json"
+PREPROCESSING_PATH = ARTIFACT_DIR / "preprocessing.json"
+MANIFEST_PATH = ARTIFACT_DIR / "manifest.json"
 
 APP_TITLE = "Catfish Attribute Estimator"
 MODEL_INPUT_SIZE = (224, 224)
-# Archived training outputs record class indices as 0=Fingerling, 1=Juvenile,
-# 2=Adult. This order must stay aligned with the supplied checkpoint.
+# The verified training artefacts record 0=Fingerling, 1=Juvenile, 2=Adult.
+# The loader rejects any bundle whose class map differs from this contract.
 CLASS_NAMES = ("fingerling", "juvenile", "adult")
 
 SUPPORTED_FORMATS = {"JPEG", "PNG"}
@@ -56,4 +66,3 @@ IMAGENET_CLASS_INDEX_PATH = Path(
 MIN_FISH_TOP_CONFIDENCE = 0.08
 MIN_FISH_TOTAL_CONFIDENCE = 0.12
 CONFIDENT_NON_FISH_THRESHOLD = 0.30
-CLASS_CONFIDENCE_WARNING = 0.60

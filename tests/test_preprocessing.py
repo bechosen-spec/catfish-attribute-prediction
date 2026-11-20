@@ -53,4 +53,16 @@ def test_prediction_preprocessing_shape_and_range():
     assert batch.shape == (1, 224, 224, 3)
     assert batch.dtype == np.float32
     assert batch.min() == 0.0
-    assert batch.max() == 1.0
+    assert batch.max() == 255.0
+
+
+def test_load_image_applies_exif_orientation():
+    image = Image.new("RGB", (6, 4), "blue")
+    exif = image.getexif()
+    exif[274] = 6
+    buffer = BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+
+    loaded = load_image(buffer.getvalue())
+
+    assert loaded.size == (4, 6)

@@ -21,9 +21,10 @@ from src.database import (
     utcnow,
 )
 from src.image_validator import validate_image
+from src.model import ModelLoadError
 
 
-MODEL_IDENTIFIER = "inceptionv3-multitask-supplied-weights"
+MODEL_IDENTIFIER = "efficientnetb0-multitask-v1"
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,8 @@ def _model_version(session):
         item = ModelVersion(
             identifier=MODEL_IDENTIFIER,
             description=(
-                "Supplied InceptionV3 multi-output weights; no independent "
-                "deployment metrics available."
+                "EfficientNetB0 shared-backbone model for developmental-stage "
+                "classification and biometric estimation."
             ),
         )
         session.add(item)
@@ -125,6 +126,10 @@ def run_experiment(
         exp.processing_ms = round((time.perf_counter() - started) * 1000)
         session.flush()
         return exp, validation, prediction
+    except ModelLoadError:
+        # Deployment configuration errors must be explicit and must not be
+        # recorded as if a normal inference attempt failed.
+        raise
     except Exception:
         # Keep the failed experiment and validation result; never invent outputs.
         exp.status = "FAILED"

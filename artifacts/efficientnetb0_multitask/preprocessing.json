@@ -1,0 +1,11 @@
+{
+  "input_size": [
+    224,
+    224
+  ],
+  "resize": "resize_with_pad",
+  "colour_mode": "RGB",
+  "input_range": "0..255",
+  "backbone_preprocessing": "EfficientNetB0 internal",
+  "exif_orientation": "applied before resize"
+}

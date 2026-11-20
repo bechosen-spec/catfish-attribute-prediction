@@ -275,34 +275,13 @@ def apply_styles() -> None:
           letter-spacing: -.025em;
         }
         .metric-unit { color: var(--muted); font-size: .76rem; margin-top: .35rem; }
-        .confidence-card, .interpretation-card, .disclaimer-card {
+        .interpretation-card, .disclaimer-card {
           margin-top: 1rem;
           padding: 1.15rem 1.25rem;
           border: 1px solid var(--line);
           border-radius: 18px;
           background: #fff;
         }
-        .confidence-row { display:flex; justify-content:space-between; gap:1rem; align-items:center; }
-        .confidence-row h3 { margin: 0; font-size: 1rem; }
-        .confidence-badge {
-          padding: .32rem .65rem;
-          border-radius: 999px;
-          color: #fff;
-          background: var(--teal);
-          font-size: .75rem;
-          font-weight: 750;
-        }
-        .prob-row {
-          display: grid;
-          grid-template-columns: 90px 1fr 58px;
-          gap: .7rem;
-          align-items: center;
-          margin: .65rem 0;
-          color: var(--ink);
-          font-size: .88rem;
-        }
-        .prob-track { height: 9px; overflow: hidden; border-radius: 999px; background: #E5F0F3; }
-        .prob-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #01A9D6, #20A957); }
         .interpretation-card { border-left: 5px solid var(--aqua); background: #F8FDFF; }
         .interpretation-card h3, .disclaimer-card h3 { margin: 0 0 .35rem; font-size: 1rem; }
         .interpretation-card p, .disclaimer-card p { margin: 0; color: var(--muted); line-height: 1.6; }
@@ -359,8 +338,6 @@ def apply_styles() -> None:
           .feature-grid, .metric-grid { grid-template-columns: 1fr; }
           .feature-card { min-height: auto; }
           .input-shell { padding: 1.1rem 1rem .2rem; }
-          .confidence-row { align-items:flex-start; flex-direction:column; gap:.5rem; }
-          .prob-row { grid-template-columns: 72px 1fr 48px; gap:.45rem; }
         }
         </style>
         """,
@@ -430,7 +407,7 @@ def render_instructions() -> None:
     steps = (
         ("1", "Add an image", "Upload a JPEG or PNG, or take a webcam photograph."),
         ("2", "Validate the fish", "The system checks file quality and confirms a likely fish."),
-        ("3", "Review estimates", "See growth stage, confidence, lengths, and weight."),
+        ("3", "Review estimates", "See growth stage, lengths, and weight."),
     )
     cards = "".join(
         f'<article class="step-card"><span class="step-number">{number}</span>'
@@ -460,16 +437,17 @@ def render_input_header() -> None:
     )
 
 
-def render_preview(data: bytes, filename: str) -> None:
-    """Render image preview and concise metadata."""
+def render_preview(data: bytes, filename: str) -> bool:
+    """Render a decoded image preview; return whether analysis may proceed."""
     try:
         preview = prepare_preview(data)
         image_format = preview.image_format
         dimensions = f"{preview.image.width} × {preview.image.height} px"
     except PreviewError:
-        preview = None
-        image_format = "Unverified"
-        dimensions = "Dimensions unavailable"
+        st.error(
+            "The selected file is corrupted or is not a supported JPEG or PNG image."
+        )
+        return False
     file_size = _format_bytes(len(data))
     st.markdown(
         '<div class="preview-card"><div class="preview-meta">'
@@ -480,11 +458,9 @@ def render_preview(data: bytes, filename: str) -> None:
         "</div></div>",
         unsafe_allow_html=True,
     )
-    if preview is not None:
-        st.image(preview.image, caption=filename, width="stretch")
-    else:
-        st.info("Preview unavailable. The file will still be checked before analysis.")
+    st.image(preview.image, caption=filename, width="stretch")
     st.markdown("</div>", unsafe_allow_html=True)
+    return True
 
 
 def _format_bytes(size: int) -> str:
@@ -506,10 +482,8 @@ def render_validation_details(result: ValidationResult) -> None:
     reason = escape(result.reason)
     if result.is_valid:
         st.markdown(
-            '<div class="state-card state-success"><h3>✓ Fish validation passed</h3>'
-            f"<p>Generic fish-screening score: <strong>{result.confidence:.1%}</strong></p>"
-            "<small>This separate ImageNet check only permits attribute estimation; "
-            "it is not a catfish species label or growth-stage confidence.</small></div>",
+            '<div class="state-card state-success"><h3>✓ Image accepted for analysis.</h3>'
+            "<p>This application is designed for African catfish images.</p></div>",
             unsafe_allow_html=True,
         )
     elif result.status == "uncertain":
@@ -528,18 +502,18 @@ def render_validation_details(result: ValidationResult) -> None:
         )
 
 
-def render_results(result: PredictionResult, warning_threshold: float) -> None:
-    """Render metrics, confidence, probability bars, and interpretation."""
+def render_results(
+    result: PredictionResult, warning_threshold: float | None = None
+) -> None:
+    """Render the developmental stage, biometrics, and plausibility warnings."""
     stage = escape(result.growth_stage.title())
-    stage_class = f"stage-{escape(result.growth_stage)}"
     st.markdown(
         '<div class="dashboard-title"><span class="section-kicker">Analysis complete</span>'
-        "<h2>Estimated fish attributes</h2>"
-        "<p>Review the prediction and supporting confidence information below.</p></div>",
+        f"<h2>Predicted growth stage: <strong>{stage}</strong></h2>"
+        "<p>Estimated physical attributes are shown below.</p></div>",
         unsafe_allow_html=True,
     )
     metrics = (
-        ("🐟", "Growth stage", stage, "Predicted life stage", stage_class),
         ("📏", "Standard length", f"{result.standard_length_cm:.2f}", "centimetres (cm)", ""),
         ("↔️", "Total length", f"{result.total_length_cm:.2f}", "centimetres (cm)", ""),
         ("⚖️", "Estimated weight", f"{result.weight_g:.2f}", "grams (g)", ""),
@@ -551,36 +525,17 @@ def render_results(result: PredictionResult, warning_threshold: float) -> None:
         for icon, label, value, unit, css_class in metrics
     )
     st.markdown(f'<div class="metric-grid">{cards}</div>', unsafe_allow_html=True)
-
-    confidence_label = _confidence_label(result.confidence, warning_threshold)
-    st.markdown(
-        '<div class="confidence-card"><div class="confidence-row">'
-        "<h3>Growth-stage confidence</h3>"
-        f'<span class="confidence-badge">{confidence_label} · {result.confidence:.1%}</span>'
-        "</div></div>",
-        unsafe_allow_html=True,
+    measurements = (
+        ("standard length", result.standard_length_cm),
+        ("total length", result.total_length_cm),
+        ("weight", result.weight_g),
     )
-    st.progress(
-        min(max(result.confidence, 0.0), 1.0),
-        text="Model confidence indicates certainty, not guaranteed correctness.",
-    )
-
-    with st.expander("View growth-stage probabilities"):
-        rows = "".join(
-            '<div class="prob-row">'
-            f"<strong>{escape(name.title())}</strong>"
-            '<div class="prob-track">'
-            f'<div class="prob-fill" style="width:{max(0.0, min(probability, 1.0)) * 100:.2f}%"></div>'
-            "</div>"
-            f"<span>{probability:.1%}</span></div>"
-            for name, probability in result.probabilities.items()
-        )
-        st.markdown(rows, unsafe_allow_html=True)
-
-    if result.confidence < warning_threshold:
-        st.warning(
-            "This growth-stage estimate has low confidence. Try a clearer side-view photograph."
-        )
+    for label, value in measurements:
+        if value < 0:
+            st.warning(
+                f"The estimated {label} is negative and physically implausible. "
+                "Do not use this estimate without direct measurement."
+            )
     if result.total_length_cm < result.standard_length_cm:
         st.warning(
             "The estimated total length is smaller than the standard length, "
@@ -594,16 +549,6 @@ def render_results(result: PredictionResult, warning_threshold: float) -> None:
         "are AI-generated estimates and may differ from direct physical measurements.</p></div>",
         unsafe_allow_html=True,
     )
-
-
-def _confidence_label(confidence: float, warning_threshold: float) -> str:
-    if confidence >= 0.80:
-        return "High confidence"
-    if confidence >= warning_threshold:
-        return "Moderate confidence"
-    return "Low confidence"
-
-
 def render_disclaimer() -> None:
     st.markdown(
         '<div class="disclaimer-card"><h3>ℹ️ Understand the limits</h3>'
