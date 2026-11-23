@@ -1,6 +1,15 @@
-# Python 3.9–3.12 (TensorFlow does not currently support Python 3.13)
-streamlit>=1.48,<2.0
-tensorflow>=2.16,<2.17
+# Python 3.9–3.12. Keep this tested ASGI set together: Streamlit 1.60.0's
+# response middleware is incompatible with Starlette 1.10.0.
+streamlit==1.60.0
+starlette==1.4.1
+uvicorn==0.54.0
+anyio==4.16.0
+websockets==16.1.1
+
+# TensorFlow 2.16 requires protobuf 4.x; pin both so pip cannot backtrack to a
+# different Streamlit/server combination on a fresh Streamlit Cloud build.
+tensorflow==2.16.2
+protobuf==4.25.9
 numpy>=1.26,<2.0
 Pillow>=10.3,<12.0
 SQLAlchemy>=2.0,<3.0
