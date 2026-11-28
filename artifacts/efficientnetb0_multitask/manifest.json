@@ -1,0 +1,42 @@
+{
+  "model_name": "EfficientNetB0 multitask",
+  "model_version": "v1",
+  "model_sha256": "660ee67d1595cdc9fd8a06c7deed6bab2d17392fcb9e9a5dbe048c679ffb3d86",
+  "model_size_bytes": 41753114,
+  "companion_sha256": {
+    "class_names.json": "d7e17610f150135e785231838cf3a551426f677c9e085305cdeff8956ab39a69",
+    "biometric_scalers.json": "beecd1f4491dcab100f90d0e19307ff996eabe393ef920236e32da6d1dd6e9c0",
+    "preprocessing.json": "d75f5aa77d8f3173cb0063eff810f3a6803de05654e27effe8d21a810d36a4a1"
+  },
+  "class_order": [
+    "fingerling",
+    "juvenile",
+    "adult"
+  ],
+  "losses": {
+    "class_output": "categorical_crossentropy",
+    "sl_output": "Huber",
+    "tl_output": "Huber",
+    "weight_output": "Huber"
+  },
+  "loss_weights": {
+    "class_output": 1.0,
+    "sl_output": 0.25,
+    "tl_output": 0.25,
+    "weight_output": 0.5
+  },
+  "seed": 42,
+  "split_source": "recovered original fish-grouped split",
+  "selected_phase": "fine_tune",
+  "best_epoch_within_phase": 10,
+  "best_validation_loss": 0.377993643283844,
+  "training_seconds": 452.651772655,
+  "tensorflow": "2.16.2",
+  "python": "3.9.6",
+  "training_configuration": {
+    "head_epochs_requested": 12,
+    "fine_tune_epochs_requested": 10,
+    "batch_size": 16,
+    "backbone_weights": "verified local ImageNet EfficientNetB0 weights"
+  }
+}

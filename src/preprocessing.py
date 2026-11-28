@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from io import BytesIO
 
 import numpy as np
-from PIL import Image, ImageFile, UnidentifiedImageError
+from PIL import Image, ImageFile, ImageOps, UnidentifiedImageError
 
 from src.config import (
     MAX_FILE_BYTES,
@@ -53,7 +53,8 @@ def load_image(data: bytes) -> Image.Image:
             raise ImageValidationError("Only JPEG and PNG images are supported.")
         with Image.open(BytesIO(data)) as decoded:
             decoded.load()
-            return decoded.convert("RGB")
+            oriented = ImageOps.exif_transpose(decoded)
+            return oriented.convert("RGB")
     except ImageValidationError:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
@@ -93,6 +94,17 @@ def quality_rejection_reason(quality: ImageQuality) -> str | None:
 
 
 def prepare_prediction_input(image: Image.Image) -> np.ndarray:
-    """Match the preprocessing used by the existing trained attribute model."""
-    resized = image.convert("RGB").resize(MODEL_INPUT_SIZE, Image.Resampling.BILINEAR)
-    return np.expand_dims(np.asarray(resized, dtype=np.float32) / 255.0, axis=0)
+    """Match training: RGB, aspect-preserving resize-with-pad, range 0..255."""
+    source = image.convert("RGB")
+    target_width, target_height = MODEL_INPUT_SIZE
+    scale = min(target_width / source.width, target_height / source.height)
+    resized = source.resize(
+        (round(source.width * scale), round(source.height * scale)),
+        Image.Resampling.BILINEAR,
+    )
+    canvas = Image.new("RGB", MODEL_INPUT_SIZE)
+    canvas.paste(
+        resized,
+        ((target_width - resized.width) // 2, (target_height - resized.height) // 2),
+    )
+    return np.expand_dims(np.asarray(canvas, dtype=np.float32), axis=0)

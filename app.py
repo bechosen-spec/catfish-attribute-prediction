@@ -1,20 +1,28 @@
 """Database-backed Streamlit entry point; inference modules remain unchanged."""
 from __future__ import annotations
-import json
-import os
+import hashlib
+import logging
 import pandas as pd
 import streamlit as st
 from sqlalchemy import select
 from src.auth import AuthError, authenticate, change_password, initialize_configured_admin, register
-from src.config import APP_TITLE, CLASS_CONFIDENCE_WARNING, LOGO_PATH
-from src.database import AdminAuditLog, DatabaseUnavailableError, Experiment, User, database_diagnostic, init_database, session_scope
+from src.config import APP_TITLE, LOGO_PATH
+from src.database import AdminAuditLog, DatabaseUnavailableError, User, database_diagnostic, init_database, session_scope
 from src.image_validator import ValidationModelLoadError, load_validation_model
-from src.model import load_prediction_model
+from src.model import ModelLoadError, load_prediction_model
 from src.prediction import predict_attributes
-from src.services import admin_stats, run_experiment, user_experiments
+from src.services import (
+    admin_stats,
+    all_experiments,
+    run_experiment,
+    user_experiment,
+    user_experiments,
+)
+from src.runtime_secrets import read_secret
 from src.ui import apply_styles, render_disclaimer, render_footer, render_hero, render_preview, render_results, render_validation_details
 
 st.set_page_config(page_title=APP_TITLE, page_icon="🐟", layout="wide", initial_sidebar_state="collapsed")
+logger = logging.getLogger(__name__)
 try:
     init_database()
 except DatabaseUnavailableError:
@@ -36,19 +44,56 @@ def bootstrap_configured_admin() -> None:
         with session_scope() as session:
             result = initialize_configured_admin(
                 session,
-                os.getenv("CATFISH_ADMIN_EMAIL"),
-                os.getenv("CATFISH_ADMIN_INITIAL_PASSWORD"),
+                read_secret("CATFISH_ADMIN_EMAIL", st.secrets),
+                read_secret("CATFISH_ADMIN_INITIAL_PASSWORD", st.secrets),
             )
-    except Exception:
-        # Never display or log secret values. Normal sign-up/sign-in still work.
+    except Exception as exc:
+        # Never include secret values, hashes, or exception text in the log/UI.
+        logger.warning("Administrator bootstrap failed: category=database_error exception=%s", type(exc).__name__)
         st.warning("The configured administrator could not be initialized. Existing accounts were left unchanged.")
         return
-    if result.status in {"incomplete_configuration", "invalid_configuration", "account_conflict"}:
-        st.warning("The configured administrator could not be initialized. Existing accounts were left unchanged.")
+    logger.info("Administrator bootstrap result: category=%s", result.status)
+    messages = {
+        "incomplete_configuration": "Administrator setup is incomplete. Configure both administrator secrets.",
+        "invalid_email": "Administrator setup has an invalid email configuration.",
+        "weak_password": "Administrator setup requires an initial password of at least 8 characters.",
+        "email_conflict": "Administrator setup conflicts with an existing account. Existing accounts were left unchanged.",
+        "username_conflict": "Administrator setup conflicts with an existing account. Existing accounts were left unchanged.",
+        "administrator_conflict": "An administrator already exists. Existing accounts were left unchanged.",
+    }
+    if result.status in messages:
+        st.warning(messages[result.status])
 
 
 bootstrap_configured_admin()
-for k,v in {"auth_user_id":None,"attempts":0}.items(): st.session_state.setdefault(k,v)
+for k,v in {
+    "auth_user_id": None,
+    "attempts": 0,
+    "analysis_image_hash": None,
+    "analysis_outcome": None,
+}.items():
+    st.session_state.setdefault(k, v)
+
+# Streamlit Cloud can retain session-state instances created by the previous
+# source revision during a hot reload. Never keep Python model objects there.
+if st.session_state.get("analysis_state_contract") != 2:
+    st.session_state.analysis_image_hash = None
+    st.session_state.analysis_outcome = None
+    st.session_state.analysis_state_contract = 2
+
+def validation_payload(result):
+    return {
+        "is_valid": result.is_valid,
+        "is_fish": result.is_fish,
+        "confidence": result.confidence,
+        "detected_label": result.detected_label,
+        "reason": result.reason,
+        "status": result.status,
+    }
+
+def validation_from_payload(payload):
+    from src.image_validator import ValidationResult
+    return ValidationResult(**payload)
 
 def me():
     if not st.session_state.auth_user_id: return None
@@ -78,25 +123,115 @@ def predict(user):
     source=st.radio("Image source",("Upload image","Use webcam"),horizontal=True)
     image=st.file_uploader("JPEG or PNG image",type=("jpg","jpeg","png")) if source=="Upload image" else st.camera_input("Take a fish photograph")
     keep=st.checkbox("Retain this image privately with this record",help="Optional. Retained images are not exposed through public URLs.")
-    if image:
-        data=image.getvalue(); render_preview(data,getattr(image,"name","Camera image"))
-        if st.button("Analyse image",type="primary"):
+    if image is None:
+        st.session_state.analysis_image_hash = None
+        st.session_state.analysis_outcome = None
+        return
+
+    # Preserve immutable bytes so preview, validation, and prediction each
+    # decode an independent BytesIO stream rather than sharing a file pointer.
+    data = image.getvalue()
+    image_hash = hashlib.sha256(data).hexdigest()
+    if st.session_state.analysis_image_hash != image_hash:
+        st.session_state.analysis_image_hash = image_hash
+        st.session_state.analysis_outcome = None
+
+    preview_ok = render_preview(data, getattr(image,"name","Camera image"))
+    if preview_ok and st.button("Analyse image",type="primary"):
+        try:
+            with st.spinner("Validating and analysing…"):
+                with session_scope() as s:
+                    exp,val,result=run_experiment(
+                        s,
+                        user.id,
+                        data,
+                        validator=load_validation_model(),
+                        load_model_fn=load_prediction_model,
+                        predict_fn=predict_attributes,
+                        retain_image=keep,
+                    )
+                    status = exp.status
+            st.session_state.analysis_outcome = {
+                "validation": validation_payload(val),
+                "result": result,
+                "status": status,
+            }
+        except (ValidationModelLoadError, ModelLoadError) as exc:
+            st.session_state.analysis_outcome = None
+            st.error(str(exc))
+
+    outcome = st.session_state.analysis_outcome
+    validation = validation_from_payload(outcome["validation"]) if outcome is not None else None
+    if outcome is not None and outcome["result"] is None and validation.fish_verification_bypassable:
+        st.warning(f"Validation warning: {validation.reason} You can still analyze this readable image, but prediction accuracy may be affected.")
+        left, right = st.columns(2)
+        if left.button("Analyze Anyway", type="primary"):
             try:
-                with st.status("Validating and analysing…",expanded=False):
-                    with session_scope() as s: exp,val,result=run_experiment(s,user.id,data,validator=load_validation_model(),load_model_fn=load_prediction_model,predict_fn=predict_attributes,retain_image=keep)
-                render_validation_details(val)
-                if result: render_results(result,CLASS_CONFIDENCE_WARNING)
-                elif exp.status=="FAILED": st.error("Inference failed and was recorded without prediction values.")
-            except ValidationModelLoadError as exc:
+                with st.spinner("Analyzing with EfficientNetB0…"):
+                    with session_scope() as s:
+                        exp, val, result = run_experiment(
+                            s, user.id, data,
+                            validator=load_validation_model(),
+                            load_model_fn=load_prediction_model,
+                            predict_fn=predict_attributes,
+                            retain_image=keep,
+                            analyze_anyway=True,
+                        )
+                        status = exp.status
+                st.session_state.analysis_outcome = {"validation": validation_payload(val), "result": result, "status": status, "bypassed": True}
+                st.rerun()
+            except (ValidationModelLoadError, ModelLoadError) as exc:
                 st.error(str(exc))
+        if right.button("Upload Another Image"):
+            st.session_state.analysis_image_hash = None
+            st.session_state.analysis_outcome = None
+            st.rerun()
+    if outcome is not None:
+        render_validation_details(validation)
+        if outcome["result"] is not None:
+            if outcome.get("bypassed"):
+                st.caption("Fish verification was bypassed at your request; treat this estimate as unverified.")
+            render_results(outcome["result"])
+        elif outcome["status"] == "FAILED":
+            st.error(
+                "Analysis could not be completed. Try another clear image; "
+                "contact the application operator if the problem continues."
+            )
 def history(user):
     st.header("Experiment history")
     with session_scope() as s: rows=user_experiments(s,user.id)
-    data=[{"ID":x.id,"Date":x.submitted_at,"Status":x.status,"Stage":x.prediction.growth_stage if x.prediction else "—","Weight (g)":x.prediction.weight_g if x.prediction else None} for x in rows]
-    st.dataframe(pd.DataFrame(data),use_container_width=True,hide_index=True)
-    if rows:
-        x=next(x for x in rows if x.id==st.selectbox("Open experiment",[x.id for x in rows]))
-        st.json({"validation":x.validation.reason if x.validation else None,"prediction":json.loads(x.prediction.probabilities_json) if x.prediction else None,"model":x.prediction.model_version.identifier if x.prediction else None,"processing_ms":x.processing_ms})
+    data=[{"ID":x.id,"Date":x.submitted_at,"Status":x.status,"Stage":x.growth_stage.title() if x.growth_stage else "—","Weight (g)":x.weight_g} for x in rows]
+    st.dataframe(pd.DataFrame(data), width="stretch", hide_index=True)
+    if not rows:
+        st.info("No experiments have been recorded yet.")
+        return
+    experiment_id=st.selectbox("Open experiment",[x.id for x in rows])
+    with session_scope() as s: detail=user_experiment(s,user.id,experiment_id)
+    if detail is None:
+        st.error("This experiment is unavailable.")
+        return
+    st.json(experiment_detail_payload(detail))
+
+
+def experiment_detail_payload(detail):
+    validation_reason = (
+        "Image accepted for analysis."
+        if detail.validation_status == "accepted"
+        else detail.validation_reason
+    )
+    return {
+        "user":{"id":detail.user_id,"username":detail.username},
+        "status":detail.status,
+        "validation":{"status":detail.validation_status,"reason":validation_reason},
+        "prediction":({
+            "growth_stage":detail.growth_stage.title(),
+            "standard_length_cm":detail.standard_length_cm,
+            "total_length_cm":detail.total_length_cm,
+            "weight_g":detail.weight_g,
+        } if detail.growth_stage else None),
+        "model":detail.model_identifier,
+        "processing_ms":detail.processing_ms,
+    }
 def profile(user):
     st.header("My profile")
     with st.form("profile"):
@@ -119,23 +254,30 @@ def admin(user,page):
             for col,(k,v) in zip(st.columns(6),vals.items()): col.metric(k.replace("_"," ").title(),v)
             st.caption("Active means the account signed in during the preceding 30 days.")
         elif page=="Registered users":
-            users=s.scalars(select(User).order_by(User.created_at.desc())).all(); frame=pd.DataFrame([{"ID":u.id,"Name":u.full_name,"Username":u.username,"Email":u.email,"Role":u.role,"Active":u.is_active,"Registered":u.created_at,"Experiments":len(u.experiments)} for u in users]); st.dataframe(frame,use_container_width=True,hide_index=True)
+            users=s.scalars(select(User).order_by(User.created_at.desc())).all(); frame=pd.DataFrame([{"ID":u.id,"Name":u.full_name,"Username":u.username,"Email":u.email,"Role":u.role,"Active":u.is_active,"Registered":u.created_at,"Experiments":len(u.experiments)} for u in users]); st.dataframe(frame, width="stretch", hide_index=True)
             target=st.selectbox("User",[u.id for u in users],format_func=lambda i:next(u.username for u in users if u.id==i)); chosen=s.get(User,target)
             if chosen.role=="USER" and st.button("Disable" if chosen.is_active else "Reactivate"):
                 chosen.is_active=not chosen.is_active; s.add(AdminAuditLog(admin_user_id=user.id,action="account_status_changed",target_type="user",target_id=str(chosen.id),details=str(chosen.is_active))); st.success("Account updated.")
         elif page=="All experiments":
-            exps=s.scalars(select(Experiment).order_by(Experiment.submitted_at.desc())).all(); q=st.text_input("Search username or experiment ID").lower(); status=st.selectbox("Status",["All","SUCCESS","REJECTED","FAILED"])
-            rows=[{"Experiment ID":x.id,"User ID":x.user_id,"Username":x.owner.username,"Date":x.submitted_at,"Status":x.status,"Stage":x.prediction.growth_stage if x.prediction else "—","Weight (g)":x.prediction.weight_g if x.prediction else None,"Model":x.prediction.model_version.identifier if x.prediction else None} for x in exps]
+            exps=all_experiments(s); q=st.text_input("Search username or experiment ID").lower(); status=st.selectbox("Status",["All","SUCCESS","REJECTED","FAILED"])
+            rows=[{"Experiment ID":x.id,"User ID":x.user_id,"Username":x.username,"Date":x.submitted_at,"Status":x.status,"Stage":x.growth_stage.title() if x.growth_stage else "—","Weight (g)":x.weight_g,"Model":x.model_identifier} for x in exps]
             if q: rows=[r for r in rows if q in str(r["Experiment ID"]).lower() or q in r["Username"].lower()]
             if status!="All": rows=[r for r in rows if r["Status"]==status]
-            df=pd.DataFrame(rows); st.dataframe(df,use_container_width=True,hide_index=True); st.download_button("Export CSV",df.to_csv(index=False),"experiments.csv","text/csv")
+            df=pd.DataFrame(rows); st.dataframe(df, width="stretch", hide_index=True); st.download_button("Export CSV",df.to_csv(index=False),"experiments.csv","text/csv")
+            visible_ids=[row["Experiment ID"] for row in rows]
+            if visible_ids:
+                experiment_id=st.selectbox("Open experiment",visible_ids,key="admin_experiment_detail")
+                detail=next(record for record in exps if record.id==experiment_id)
+                st.json(experiment_detail_payload(detail))
+            else:
+                st.info("No experiments match the selected filters.")
         elif page=="Experiment analytics":
-            exps=s.scalars(select(Experiment).where(Experiment.status=="SUCCESS")).all(); data=[{"date":x.submitted_at.date(),"stage":x.prediction.growth_stage,"weight":x.prediction.weight_g,"user":x.owner.username} for x in exps]
+            exps=all_experiments(s,successful_only=True); data=[{"date":x.submitted_at.date(),"stage":x.growth_stage.title(),"weight":x.weight_g,"user":x.username} for x in exps]
             if not data: st.info("No successful predictions yet.")
             else:
                 df=pd.DataFrame(data); st.caption("All values are model-generated estimates."); st.line_chart(df.groupby("date").size()); st.bar_chart(df.groupby("stage").size()); st.bar_chart(df.groupby("stage")["weight"].mean()); st.bar_chart(df.groupby("user").size())
         else:
-            logs=s.scalars(select(AdminAuditLog).order_by(AdminAuditLog.created_at.desc())).all(); st.dataframe(pd.DataFrame([{"Date":x.created_at,"Action":x.action,"Target":f"{x.target_type}:{x.target_id}","Details":x.details} for x in logs]),use_container_width=True)
+            logs=s.scalars(select(AdminAuditLog).order_by(AdminAuditLog.created_at.desc())).all(); st.dataframe(pd.DataFrame([{"Date":x.created_at,"Action":x.action,"Target":f"{x.target_type}:{x.target_id}","Details":x.details} for x in logs]), width="stretch")
 user=me()
 if not user:
     page=st.sidebar.radio("Navigation",["Welcome","Sign in","Create account"])

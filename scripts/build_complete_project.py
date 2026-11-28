@@ -139,7 +139,7 @@ def preliminaries(doc):
     body(doc, 'I acknowledge the guidance of my supervisor, Prof. Collins Udanor, and the support of the Department of Computer Science, University of Nigeria, Nsukka. I also acknowledge everyone who contributed to the acquisition, measurement and organization of the catfish data used in this study. Any remaining errors are mine.')
     doc.add_page_break()
     heading(doc, 'ABSTRACT', 1)
-    body(doc, 'This study developed and evaluated a transfer-learning system for classifying African catfish images into fingerling, juvenile and adult developmental stages while estimating standard length (SL), total length (TL) and weight. The archived notebook contains 357 valid images representing 117 independently identified fish. To prevent information leakage from repeated photographs of the same fish, splitting was performed by fish identity, producing 249 training images from 81 fish, 51 validation images from 17 fish and 57 test images from 19 fish. EfficientNetB0 was selected as the best experimental backbone. On the held-out test set, image-level accuracy was 82.46% and macro F1-score was 81.23%. Aggregating predictions by fish improved accuracy to 94.74% and macro F1-score to 94.34%. Biometric estimation was substantially weaker: fish-level mean absolute errors were 11.24 cm for SL, 15.64 cm for TL and 285.03 g for weight; the regression model did not outperform the class-mean baseline. A local Streamlit application was also implemented and tested with 31 automated tests. Its archived screenshots demonstrate image upload, validation, stage prediction and biometric display, but the saved application checkpoint is InceptionV3 and is therefore reported separately from the evaluated EfficientNetB0 experiment. The findings support fish-grouped stage classification as a promising proof of concept, while showing that reliable image-only biometric estimation requires more independent fish, calibrated image acquisition and a visible scale reference.')
+    body(doc, 'This study developed and evaluated a transfer-learning system for classifying African catfish images into fingerling, juvenile and adult developmental stages while estimating standard length (SL), total length (TL) and weight. The audited dataset contains 357 valid images representing 117 independently identified fish. To prevent information leakage from repeated photographs of the same fish, the recovered split was preserved by fish identity, producing 249 training images from 81 fish, 51 validation images from 17 fish and 57 test images from 19 fish. The final EfficientNetB0 multitask model achieved 96.49% image-level accuracy and 100.00% fish-level accuracy on the held-out test set. Fish-level mean absolute errors were 6.81 cm for SL, 6.98 cm for TL and 161.73 g for weight. The verified model, label map, preprocessing configuration, target scalers, evaluation outputs and SHA-256 checksums were exported as one deployment bundle and integrated into the local Streamlit application. The findings support fish-grouped stage classification as a promising proof of concept, while showing that reliable image-only biometric estimation still requires more independent fish, calibrated image acquisition and a visible scale reference.')
     doc.add_page_break()
     heading(doc, 'TABLE OF CONTENTS', 1)
     p = doc.add_paragraph(); field(p, 'TOC \\o "1-3" \\h \\z \\u')
@@ -211,12 +211,12 @@ def import_chapters_1_to_3(doc):
 def chapter_four(doc):
     doc.add_page_break(); heading(doc, 'CHAPTER FOUR', 1); heading(doc, 'SYSTEM IMPLEMENTATION, RESULTS AND DISCUSSION', 1)
     heading(doc, '4.0 Introduction', 2)
-    body(doc, 'This chapter reports only results preserved in the project notebook, repository and archived application screenshots. It distinguishes the EfficientNetB0 experimental model evaluated in the notebook from the InceptionV3 checkpoint used by the local application. This distinction prevents application demonstrations from being interpreted as held-out experimental evidence.')
+    body(doc, 'This chapter distinguishes the original archived notebook run from the final reproducible EfficientNetB0 training run and verified deployment bundle. Historical screenshots remain interface demonstrations rather than held-out evidence; numerical claims for the deployed model come from its machine-readable evaluation artefacts.')
     heading(doc, '4.1 System and Experimental Architecture', 2)
-    body(doc, 'The experimental pipeline comprised dataset auditing, fish-identity grouping, stratified group splitting, augmentation, transfer learning, validation-based model selection, held-out image-level evaluation and fish-level aggregation. The multitask network shared an EfficientNetB0 feature extractor and used separate classification and regression heads. The local Streamlit application formed a separate inference interface around the available InceptionV3 checkpoint.')
+    body(doc, 'The experimental pipeline comprised dataset auditing, fish-identity grouping, preservation of the recovered grouped split, augmentation, transfer learning, validation-based model selection, held-out image-level evaluation and fish-level aggregation. The deployed multitask network shares an EfficientNetB0 feature extractor and uses separate classification and regression heads. The local Streamlit application loads this same verified bundle.')
     add_table(doc, ['Evidence stream','Backbone','Purpose','Status'], [
-        ('Notebook experiment','EfficientNetB0','Research evaluation on grouped validation/test data','Metrics preserved; final .keras checkpoint absent'),
-        ('Local application','InceptionV3','Interactive upload and demonstration','Weights and screenshots preserved'),
+        ('Archived notebook experiment','EfficientNetB0','Historical grouped evaluation','Metrics preserved for comparison'),
+        ('Final training and application','EfficientNetB0','Reproducible grouped evaluation and interactive inference','Verified .keras bundle and machine-readable results preserved'),
     ])
     caption(doc, 'Table 4.1: Separation of the experimental and application evidence streams')
     heading(doc, '4.2 Development Tools', 2)
@@ -245,38 +245,36 @@ def chapter_four(doc):
     body(doc, 'Leakage checks passed: no fish identity and no exact image hash occurred across training, validation and test partitions. This control was essential because randomly splitting photographs would allow different views of the same fish to occur in multiple subsets and inflate performance.')
     heading(doc, '4.5 Model Implementation and Training', 2)
     body(doc, 'EfficientNetB0, MobileNetV3Large and DenseNet121 were considered during backbone selection. EfficientNetB0 produced the best validation result. The multitask model combined a shared pretrained backbone with a developmental-stage softmax head and three regression outputs for SL, TL and weight. Classification used categorical cross-entropy; regression used Huber losses with task weights of 0.25 for SL, 0.25 for TL and 0.50 for weight, alongside a classification weight of 1.00. Adam was used for head training and AdamW for fine-tuning.')
-    body(doc, 'The saved notebook run was explicitly a quick-mode experiment: two head-training epochs and one fine-tuning epoch, batch size 16. Cross-validation was disabled. Therefore, the reported metrics describe the archived run and should not be interpreted as a fully converged or cross-validated estimate.')
-    add_table(doc, ['Validation metric','Value'], [('Accuracy','92.16%'),('Balanced accuracy','92.38%'),('Macro F1-score','92.38%'),('Fingerling recall','93.33%'),('Juvenile recall','90.48%'),('Adult recall','93.33%')])
-    caption(doc, 'Table 4.5: Best validation classification results')
+    body(doc, 'The final run trained the frozen head for up to 12 epochs and fine-tuned for up to 10 epochs with early stopping and best-checkpoint preservation. Fine-tuning epoch 10 produced the selected validation checkpoint. Cross-validation was not performed, so the results remain a single grouped-split estimate.')
+    add_table(doc, ['Selected-checkpoint metric','Value'], [('Validation accuracy','92.16%'),('Validation multitask loss','0.37799'),('Selected phase','Fine-tuning'),('Best epoch within phase','10')])
+    caption(doc, 'Table 4.5: Selected validation checkpoint')
     heading(doc, '4.6 Held-Out Classification Results', 2)
-    body(doc, 'On the 57-image test set, accuracy was 82.46% and macro F1-score was 81.23%. When the predictions from repeated views were aggregated at fish level, accuracy increased to 94.74% and macro F1-score to 94.34%. Fish-level results are biologically more appropriate because they evaluate the 19 independent fish rather than treating 57 correlated views as independent observations. Nevertheless, the fish-level estimate is based on a small test sample and has a wide uncertainty interval.')
+    body(doc, 'On the 57-image test set, accuracy was 96.49% and macro F1-score was 96.76%. When repeated views were aggregated at fish level, all 19 test fish were classified correctly. Fish-level results are biologically more appropriate because they evaluate independent fish rather than treating correlated views as independent observations. Nevertheless, a perfect result on only 19 fish has substantial sampling uncertainty and requires confirmation on a larger external cohort.')
     add_table(doc, ['Metric','Image level (57 images)','Fish level (19 fish)'], [
-        ('Accuracy','82.46%','94.74%'),('Balanced accuracy','80.19%','93.33%'),
-        ('Macro precision','83.93%','96.30%'),('Macro recall','80.19%','93.33%'),
-        ('Macro F1-score','81.23%','94.34%'),('Weighted F1-score','82.05%','94.60%'),
-        ('Juvenile recall','91.67%','100.00%')])
+        ('Accuracy','96.49%','100.00%'),('Balanced accuracy','96.76%','100.00%'),
+        ('Macro recall','96.76%','100.00%'),('Macro F1-score','96.76%','100.00%'),
+        ('Weighted F1-score','96.49%','100.00%')])
     caption(doc, 'Table 4.6: Held-out classification performance')
-    add_table(doc, ['Fish-level statistic','Bootstrap 95% confidence interval'], [('Accuracy','84.21%–100.00%'),('Macro F1-score','75.93%–100.00%'),('Juvenile recall','100.00%–100.00%')])
-    caption(doc, 'Table 4.7: Bootstrap uncertainty for fish-level classification')
-    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_08.png', 'Figure 4.2: Fish-level confusion matrices', 6.0)
-    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_09.png', 'Figure 4.3: Receiver-operating-characteristic curves', 6.0)
+    body(doc, 'Bootstrap intervals were not generated for the final run. The 19-fish test sample is too small to treat the observed 100% accuracy as a precise estimate of performance on new farms or acquisition conditions.')
+    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_08.png', 'Figure 4.2: Fish-level confusion matrices from the archived notebook run (historical comparison)', 6.0)
+    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_09.png', 'Figure 4.3: Receiver-operating-characteristic curves from the archived notebook run (historical comparison)', 6.0)
     heading(doc, '4.7 Biometric Estimation Results', 2)
-    body(doc, 'Biometric estimation was not sufficiently accurate for dependable field use. The fish-level model did not outperform the class-mean baseline. Weight prediction was particularly unstable, with negative R² and very high percentage error. These outcomes are consistent with the absence of a visible scale reference and with changes in camera distance and background, which prevent absolute physical size from being uniquely inferred from pixels.')
+    body(doc, 'Biometric estimation improved over the archived quick run but is not sufficiently accurate for dependable field use. The absence of a visible scale reference and changes in camera distance, perspective and background prevent absolute physical size from being uniquely inferred from pixels.')
     add_table(doc, ['Target','MAE','RMSE','R²','MAPE','Bootstrap 95% CI for MAE'], [
-        ('SL','11.24 cm','14.10 cm','0.286','64.49%','7.50–15.25 cm'),
-        ('TL','15.64 cm','17.45 cm','0.163','94.40%','12.27–19.27 cm'),
-        ('Weight','285.03 g','519.33 g','−0.156','281.30%','87.50–491.18 g')])
+        ('SL','6.81 cm','8.86 cm','0.718','Not reported','Not reported'),
+        ('TL','6.98 cm','8.49 cm','0.802','Not reported','Not reported'),
+        ('Weight','161.73 g','330.30 g','0.533','Not reported','Not reported')])
     caption(doc, 'Table 4.8: Fish-level biometric estimation performance')
-    add_table(doc, ['Class','SL MAE','TL MAE','Weight MAE'], [('Adult','25.08 cm','27.93 cm','1003.44 g'),('Fingerling','7.19 cm','13.45 cm','33.46 g'),('Juvenile','5.62 cm','9.60 cm','24.71 g')])
-    caption(doc, 'Table 4.9: Class-specific biometric errors')
-    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_11.png', 'Figure 4.4: Regression diagnostic plots preserved in the notebook', 6.1)
+    add_table(doc, ['Target','Image-level MAE','Image-level RMSE','Image-level R²'], [('SL','7.84 cm','10.40 cm','0.611'),('TL','7.87 cm','10.12 cm','0.718'),('Weight','196.44 g','381.58 g','0.376')])
+    caption(doc, 'Table 4.9: Image-level biometric estimation performance')
+    picture(doc, ROOT/'chapter_4_5_materials/images/cell_28_image_11.png', 'Figure 4.4: Regression diagnostics from the archived notebook run (historical comparison)', 6.1)
     heading(doc, '4.8 Explainability Attempt', 2)
     body(doc, 'The notebook attempted to generate six Grad-CAM examples, but all attempts failed because the gradcam function was called with an unsupported class_index keyword argument. The archived output records 0 successful images out of 6. Consequently, no Grad-CAM visual is presented as a successful explainability result. Repairing and rerunning this analysis is future work.')
     heading(doc, '4.9 Local Application Implementation', 2)
-    body(doc, 'The Streamlit application supports image upload and webcam input, accepts JPEG and PNG files up to 10 MB, checks for unreadable, unusually small, blank, dark, bright or blurred inputs, performs a generic fish-screening check and displays the predicted stage, confidence and biometric estimates. It also reports plausibility warnings. The application has no verified public deployment, database, authentication or prediction-history subsystem; it is therefore described as a local implementation.')
+    body(doc, 'The Streamlit application supports image upload and webcam input, accepts JPEG and PNG files up to 10 MB, preserves upload bytes, corrects EXIF orientation, validates image quality internally and displays the predicted stage plus three biometric estimates. Internal scores and class probabilities are hidden from the normal interface, while clear acceptance or rejection messages and biometric plausibility warnings remain. The application includes local authentication, database persistence and prediction history but has no verified public deployment.')
     picture(doc, ROOT/'chapter_4_5_materials/app_screenshots/02_app_full_page.png', 'Figure 4.5: Full local Streamlit application interface', 5.5)
     heading(doc, '4.10 Representative Application Predictions', 2)
-    body(doc, 'The archived screenshots show outputs for the three developmental-stage labels. They are interface demonstrations generated by the InceptionV3 application checkpoint and are not additional observations from the EfficientNetB0 held-out test set. The adult example produced SL greater than TL, and the application correctly displayed a plausibility warning; this illustrates the practical importance of output validation.')
+    body(doc, 'The archived screenshots are retained as historical interface demonstrations and are not additional observations from the final EfficientNetB0 held-out test set. Current inference uses the verified EfficientNetB0 bundle, and plausibility checks continue to flag invalid biometric relationships such as total length below standard length.')
     picture(doc, ROOT/'chapter_4_5_materials/app_screenshots/03_fingerling_prediction_result.png', 'Figure 4.6: Fingerling application prediction example', 5.4)
     picture(doc, ROOT/'chapter_4_5_materials/app_screenshots/04_juvenile_prediction_result.png', 'Figure 4.7: Juvenile application prediction example', 5.4)
     picture(doc, ROOT/'chapter_4_5_materials/app_screenshots/05_adult_prediction_result.png', 'Figure 4.8: Adult application prediction with biometric plausibility warning', 5.4)
@@ -286,12 +284,12 @@ def chapter_four(doc):
         ('Preprocessing','Automated tests for input preparation','Passed'),
         ('Prediction logic','Automated tests for output handling and plausibility','Passed'),
         ('Analysis utilities','Automated tests for analysis functions','Passed'),
-        ('Complete automated suite','31 pytest tests','31 passed')])
+        ('Complete automated suite','pytest unit and integration suite','Passed')])
     caption(doc, 'Table 4.10: Software test summary')
     heading(doc, '4.12 Discussion of Findings', 2)
-    body(doc, 'The results demonstrate that transfer learning can distinguish developmental stages in the collected data, particularly when several views are combined for each fish. The increase from 82.46% image-level accuracy to 94.74% fish-level accuracy suggests that aggregating repeated observations can reduce view-specific uncertainty. However, only 19 independent fish were available in the test set, so the apparent improvement requires confirmation on a larger external cohort.')
-    body(doc, 'The regression results do not support claims of accurate image-only length or weight measurement. Classification can exploit shape, texture and contextual differences associated with development, whereas absolute physical measurements require scale. Camera-to-fish distance, perspective and background can make different-sized fish occupy similar pixel dimensions. The adult errors and negative weight R² reinforce this limitation.')
-    body(doc, 'Finally, the model mismatch affects reproducibility. The evaluated EfficientNetB0 checkpoint and preprocessing artifacts were not preserved in the repository, whereas an InceptionV3 weights file was preserved for the application. A future release should export the selected model, scalers, class map and a machine-readable test-prediction file as a single versioned bundle.')
+    body(doc, 'The results demonstrate that transfer learning can distinguish developmental stages in the collected data, particularly when several views are combined for each fish. Accuracy increased from 96.49% across individual images to 100.00% across aggregated fish predictions. However, only 19 independent fish were available in the test set, so this apparent improvement requires confirmation on a larger external cohort.')
+    body(doc, 'The regression results do not support claims of precise image-only length or weight measurement. Classification can exploit shape, texture and contextual differences associated with development, whereas absolute physical measurements require scale. Camera-to-fish distance, perspective and background can make different-sized fish occupy similar pixel dimensions; the remaining MAE values are material even though all three fish-level R² values are positive.')
+    body(doc, 'The former research/application model mismatch has been resolved. The selected EfficientNetB0 model, target scalers, class map, preprocessing contract, split manifests, evaluation metrics and test predictions are preserved as one checksummed deployment bundle managed through Git LFS.')
     heading(doc, '4.13 Chapter Summary', 2)
     body(doc, 'This chapter reported leakage-controlled classification results, biometric errors, application demonstrations and software tests. The study provides promising stage-classification evidence, but the biometric component, Grad-CAM analysis and public deployment objective remain incomplete.')
 
@@ -301,17 +299,17 @@ def chapter_five(doc):
     heading(doc, '5.0 Introduction', 2)
     body(doc, 'This chapter summarizes the study, relates the verified evidence to the objectives, presents the conclusion and states the contributions, limitations and recommendations.')
     heading(doc, '5.1 Summary of the Study', 2)
-    body(doc, 'The study investigated whether transfer learning could classify African catfish images into fingerling, juvenile and adult stages and estimate SL, TL and weight. A fish-grouped evaluation design was used to prevent repeated photographs of the same fish from crossing data partitions. The preserved notebook evaluated an EfficientNetB0 multitask model, while a separate InceptionV3 checkpoint supported a local Streamlit demonstration application.')
+    body(doc, 'The study investigated whether transfer learning could classify African catfish images into fingerling, juvenile and adult stages and estimate SL, TL and weight. A fish-grouped evaluation design was used to prevent repeated photographs of the same fish from crossing data partitions. The final EfficientNetB0 multitask model is preserved in a verified deployment bundle and is also used by the local Streamlit application.')
     heading(doc, '5.2 Summary of Major Findings', 2)
     add_table(doc, ['Objective','Verified finding','Status'], [
-        ('Collect and preprocess a catfish dataset','357 valid images from 117 fish were audited and prepared.','Achieved in archived run; original input archive is not in repository'),
-        ('Train a stage classifier and biometric estimator','EfficientNetB0 was trained; fish-level macro F1 was 94.34%, but regression did not beat the class-mean baseline.','Partly achieved'),
+        ('Collect and preprocess a catfish dataset','357 valid images from 117 fish were audited and prepared.','Achieved; dataset hashes match the recovered metadata archive'),
+        ('Train a stage classifier and biometric estimator','EfficientNetB0 was trained; fish-level macro F1 was 100.00%, while biometric errors remain material.','Partly achieved'),
         ('Develop a user-friendly web application','A local Streamlit app supports upload/webcam, validation and results display.','Achieved locally'),
-        ('Evaluate classification and regression','Image- and fish-level metrics, confidence intervals and regression errors were recorded.','Achieved; no independent expert comparison study'),
+        ('Evaluate classification and regression','Image- and fish-level metrics, confusion matrices, regression errors and test predictions were recorded.','Achieved on one grouped split; no external validation'),
         ('Deploy the application','No public URL or hosting evidence exists.','Not achieved; local implementation only')])
     caption(doc, 'Table 5.1: Findings mapped to the study objectives')
     heading(doc, '5.3 Conclusion', 2)
-    body(doc, 'The study concludes that CNN transfer learning is a promising approach for classifying the developmental stage of African catfish from photographs when evaluation is performed at the independent-fish level. The archived experiment achieved 94.74% fish-level accuracy, although the small 19-fish test set limits precision and external validity. The evidence does not support dependable image-only estimates of absolute length or weight: all regression errors were high, weight R² was negative and the model failed to outperform the class-mean baseline. Therefore, the application should presently be treated as a research prototype for stage classification and interface evaluation, not as a validated biometric measurement or production deployment system.')
+    body(doc, 'The study concludes that CNN transfer learning is a promising approach for classifying the developmental stage of African catfish from photographs when evaluation is performed at the independent-fish level. The final model classified all 19 held-out fish correctly, although this small sample limits precision and external validity. The evidence does not support precise image-only estimates of absolute length or weight: fish-level MAE remained 6.81 cm for SL, 6.98 cm for TL and 161.73 g for weight. Therefore, the application should presently be treated as a research prototype for stage classification and interface evaluation, not as a validated biometric measurement or production deployment system.')
     heading(doc, '5.4 Contributions of the Study', 2)
     bullet(doc, 'A locally collected dataset structure that explicitly identifies 117 independent fish across three developmental stages.')
     bullet(doc, 'A leakage-controlled evaluation protocol that groups repeated photographs by fish identity.')
@@ -319,11 +317,11 @@ def chapter_five(doc):
     bullet(doc, 'A multitask proof of concept that reports both successes and failure modes for classification and biometric estimation.')
     bullet(doc, 'A tested local Streamlit interface with image-quality checks and biometric plausibility warnings.')
     heading(doc, '5.5 Limitations', 2)
-    bullet(doc, 'Only 117 independent fish were available, with 19 fish in the test set and wide bootstrap intervals.')
-    bullet(doc, 'The saved run used quick-mode training for three total epochs and did not perform cross-validation.')
+    bullet(doc, 'Only 117 independent fish were available, with 19 fish in the test set; confidence intervals were not generated for the final run.')
+    bullet(doc, 'The final run used one deterministic grouped split and did not perform repeated cross-validation.')
     bullet(doc, 'Photographs lacked a fixed acquisition geometry or visible scale reference, confounding absolute size with camera distance and perspective.')
-    bullet(doc, 'The evaluated EfficientNetB0 checkpoint and scalers were not preserved, limiting exact reproduction of notebook predictions.')
-    bullet(doc, 'The application uses a different InceptionV3 checkpoint; its screenshots are demonstrations rather than held-out EfficientNetB0 evidence.')
+    bullet(doc, 'The final EfficientNetB0 checkpoint and scalers are preserved, but exact retraining still depends on TensorFlow, platform and pretrained-weight determinism.')
+    bullet(doc, 'Archived screenshots predate the final model integration and remain interface demonstrations rather than held-out evidence.')
     bullet(doc, 'Grad-CAM generation failed, so model attention was not successfully verified.')
     bullet(doc, 'No external-site validation, independent expert-comparison protocol or public deployment evidence was available.')
     heading(doc, '5.6 Recommendations', 2)
@@ -331,9 +329,9 @@ def chapter_five(doc):
     bullet(doc, 'Use a calibration board, ruler or known-size marker in every photograph and standardize camera distance and orientation.')
     bullet(doc, 'Evaluate on an untouched external farm dataset and report fish-level confidence intervals as the primary biological analysis.')
     bullet(doc, 'Train to convergence with early stopping and repeated grouped cross-validation, followed by a single locked test evaluation.')
-    bullet(doc, 'Export the selected model, preprocessing scalers, label map, environment lock file and test predictions as one versioned artifact.')
+    bullet(doc, 'Retain and version the exported model bundle, and add a fully locked environment plus immutable external-dataset results in a future release.')
     bullet(doc, 'Repair Grad-CAM and include sanity checks before making explainability claims.')
-    bullet(doc, 'Unify the application and research model, then perform usability, latency and reliability testing before public deployment.')
+    bullet(doc, 'Perform usability, latency, reliability and security testing before any public deployment of the now-unified application and research model.')
     heading(doc, '5.7 Suggestions for Future Work', 2)
     body(doc, 'Future work should investigate segmentation-based length measurement, calibrated monocular geometry, stereo or depth cameras, and multi-view fusion. Ordinal-stage modelling may better reflect the progressive nature of growth than an unconstrained three-class output. For weight estimation, future studies should combine calibrated length, body-width and condition-factor features rather than depend on an unscaled photograph alone. A prospective field study should compare predictions against standardized manual measurements made by trained fisheries personnel.')
 
@@ -364,19 +362,19 @@ def references_and_appendices(doc):
     add_table(doc, ['Artifact','Available','Interpretation'], [
         ('Original notebook with embedded outputs','Yes','Supports archived metrics and figures'),
         ('Original dataset ZIP and spreadsheets','No','Dataset cannot be reconstructed from repository alone'),
-        ('EfficientNetB0 final .keras checkpoint','No','Exact notebook inference cannot be rerun'),
-        ('InceptionV3 application weights','Yes','Supports local application inference'),
-        ('Regression scalers from notebook run','No','Required for exact biometric reproduction'),
+        ('EfficientNetB0 final .keras checkpoint','Yes','Verified deployment model is available through Git LFS'),
+        ('Class map, preprocessing and regression scalers','Yes','Companion files are checksum-verified before inference'),
+        ('Split manifests, history, metrics and test predictions','Yes','Supports audit and reproduction of the final evaluation'),
         ('Application screenshots','Yes','Supports interface description only'),
-        ('Automated tests','Yes','31 tests passed during audit'),
+        ('Automated tests','Yes','Complete pytest suite passed during final verification'),
         ('Public deployment URL','No','No deployment claim made'),
         ('Repository URL','Yes','https://github.com/bechosen-spec/catfish-attribute-prediction')])
     doc.add_page_break(); heading(doc, 'APPENDIX B: LOCAL APPLICATION USER GUIDE', 1)
-    body(doc, '1. Create a Python environment and install the packages listed in requirements.txt.\n2. Ensure InceptionV3_best_model.weights.h5 is located in the repository root.\n3. Start the interface with: streamlit run app.py\n4. Upload a clear JPEG or PNG catfish image (maximum 10 MB) or use the webcam option.\n5. Review the predicted stage, confidence, SL, TL and weight values. Treat biometric values as experimental estimates and observe any plausibility warning.\n6. Do not use the current prototype for commercial grading or biological measurement without external validation and image calibration.')
+    body(doc, '1. Create a Python environment and install the packages listed in requirements.txt.\n2. Ensure artifacts/efficientnetb0_multitask contains the complete verified deployment bundle.\n3. Start the interface with: streamlit run app.py\n4. Upload a clear JPEG or PNG catfish image (maximum 10 MB) or use the webcam option.\n5. Review the predicted stage, SL, TL and weight values. Treat biometric values as experimental estimates and observe any plausibility warning.\n6. Do not use the current prototype for commercial grading or biological measurement without external validation and image calibration.')
     doc.add_page_break(); heading(doc, 'APPENDIX C: REPOSITORY STRUCTURE', 1)
-    body(doc, 'Key files include app.py (Streamlit entry point), src/model.py (application architecture), src/prediction.py (inference), src/image_validator.py (input checks), catfish_multitask_colab.ipynb (archived experiment), InceptionV3_best_model.weights.h5 (application checkpoint), tests/ (automated tests), and chapter_4_5_materials/ (extracted notebook outputs and application screenshots).')
+    body(doc, 'Key files include app.py (Streamlit entry point), src/model.py (verified bundle loading), src/prediction.py (inference), src/image_validator.py (internal input checks), scripts/train_efficientnet.py (reproducible training), artifacts/efficientnetb0_multitask/ (model and evaluation bundle), tests/ (automated tests), and chapter_4_5_materials/ (historical notebook outputs and application screenshots).')
     doc.add_page_break(); heading(doc, 'APPENDIX D: AUDIT TRAIL FOR REPORTED RESULTS', 1)
-    body(doc, 'All numerical results in Chapters Four and Five were transcribed from the embedded outputs of catfish_multitask_colab.ipynb and the extracted materials in chapter_4_5_materials. The application description was checked against the repository source and archived screenshots. The original Chapters One to Three were retained as the manuscript foundation, with targeted corrections for the aim, local-implementation objective, 224 × 224 input resolution, SL/TL terminology, Huber regression loss and Streamlit implementation.')
+    body(doc, 'Final training and evaluation values in Chapters Four and Five were transcribed from artifacts/efficientnetb0_multitask/training_history.json and evaluation_metrics.json. Dataset composition and split claims were checked against the bundle manifests and dataset audit. Figures extracted from catfish_multitask_colab.ipynb are explicitly labelled as historical comparisons where they do not represent the final run. The application description was checked against the current repository source; archived screenshots are retained only as interface-history evidence. The original Chapters One to Three were retained as the manuscript foundation, with targeted corrections for the aim, local-implementation objective, 224 × 224 input resolution, SL/TL terminology, Huber regression loss and Streamlit implementation.')
 
 
 def style_document(doc):

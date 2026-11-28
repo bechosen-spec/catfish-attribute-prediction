@@ -14,6 +14,7 @@ from tensorflow.keras.applications.mobilenet_v2 import (
     MobileNetV2,
     preprocess_input,
 )
+from tensorflow.keras.utils import get_file
 
 from src.config import (
     CONFIDENT_NON_FISH_THRESHOLD,
@@ -21,8 +22,15 @@ from src.config import (
     MIN_FISH_TOTAL_CONFIDENCE,
     MOBILENET_V2_WEIGHTS_PATH,
     MOBILENET_V2_WEIGHTS_SHA256,
+    MOBILENET_V2_WEIGHTS_FILENAME,
+    MOBILENET_V2_WEIGHTS_ORIGIN,
+    MOBILENET_V2_WEIGHTS_PATH_CONFIGURED,
     IMAGENET_CLASS_INDEX_PATH,
     IMAGENET_CLASS_INDEX_SHA256,
+    IMAGENET_CLASS_INDEX_FILENAME,
+    IMAGENET_CLASS_INDEX_ORIGIN,
+    IMAGENET_CLASS_INDEX_PATH_CONFIGURED,
+    MODEL_CACHE_DIR,
     VALIDATOR_INPUT_SIZE,
     VALIDATOR_TOP_K,
 )
@@ -52,33 +60,64 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def validation_weights_path() -> Path:
-    """Return the verified, local ImageNet MobileNetV2 checkpoint.
-
-    There is deliberately no ``weights='imagenet'`` fallback: that could make
-    startup depend on network access and obscures missing deployment assets.
-    """
-    path = MOBILENET_V2_WEIGHTS_PATH
-    if not path.is_file():
-        raise ValidationModelLoadError(
-            "Fish-validation weights are unavailable. Set CATFISH_MOBILENET_WEIGHTS_PATH "
-            "to the verified MobileNetV2 1.0/224 ImageNet checkpoint."
+def _verified_asset(
+    path: Path,
+    *,
+    filename: str,
+    origin: str,
+    expected_sha256: str,
+    explicitly_configured: bool,
+    asset_name: str,
+) -> Path:
+    """Use a checked local asset or acquire the original Keras asset with a hash."""
+    if path.is_file():
+        if _sha256(path) != expected_sha256:
+            raise ValidationModelLoadError(f"{asset_name} failed its SHA-256 integrity check.")
+        return path
+    if explicitly_configured:
+        raise ValidationModelLoadError(f"{asset_name} are unavailable at the configured path.")
+    try:
+        downloaded = Path(
+            get_file(
+                filename,
+                origin,
+                file_hash=expected_sha256,
+                hash_algorithm="sha256",
+                cache_dir=str(MODEL_CACHE_DIR),
+                cache_subdir="models",
+            )
         )
-    if _sha256(path) != MOBILENET_V2_WEIGHTS_SHA256:
-        raise ValidationModelLoadError("Fish-validation weights failed their SHA-256 integrity check.")
-    return path
+    except Exception as exc:
+        raise ValidationModelLoadError(
+            f"{asset_name} could not be obtained from the official Keras asset source."
+        ) from exc
+    if not downloaded.is_file() or _sha256(downloaded) != expected_sha256:
+        raise ValidationModelLoadError(f"{asset_name} failed their SHA-256 integrity check.")
+    return downloaded
+
+
+def validation_weights_path() -> Path:
+    """Return the original MobileNetV2 1.0/224 checkpoint with SHA-256 verification."""
+    return _verified_asset(
+        MOBILENET_V2_WEIGHTS_PATH,
+        filename=MOBILENET_V2_WEIGHTS_FILENAME,
+        origin=MOBILENET_V2_WEIGHTS_ORIGIN,
+        expected_sha256=MOBILENET_V2_WEIGHTS_SHA256,
+        explicitly_configured=MOBILENET_V2_WEIGHTS_PATH_CONFIGURED,
+        asset_name="Fish-validation weights",
+    )
 
 
 def imagenet_class_index() -> dict[str, list[str]]:
     """Load the verified ImageNet class map without Keras' network fallback."""
-    path = IMAGENET_CLASS_INDEX_PATH
-    if not path.is_file():
-        raise ValidationModelLoadError(
-            "ImageNet class labels are unavailable. Set CATFISH_IMAGENET_CLASS_INDEX_PATH "
-            "to the verified ImageNet class-index JSON file."
-        )
-    if _sha256(path) != IMAGENET_CLASS_INDEX_SHA256:
-        raise ValidationModelLoadError("ImageNet class labels failed their SHA-256 integrity check.")
+    path = _verified_asset(
+        IMAGENET_CLASS_INDEX_PATH,
+        filename=IMAGENET_CLASS_INDEX_FILENAME,
+        origin=IMAGENET_CLASS_INDEX_ORIGIN,
+        expected_sha256=IMAGENET_CLASS_INDEX_SHA256,
+        explicitly_configured=IMAGENET_CLASS_INDEX_PATH_CONFIGURED,
+        asset_name="ImageNet class labels",
+    )
     try:
         labels = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -98,6 +137,13 @@ class ValidationResult:
     detected_label: str
     reason: str
     status: str
+
+    @property
+    def fish_verification_bypassable(self) -> bool:
+        """Only classifier uncertainty/rejection is overrideable, never file or quality errors."""
+        return self.status in {"uncertain", "rejected", "quality_warning"} and self.detected_label not in {
+            "invalid image", "poor image quality", "image too small", "insufficient visual detail"
+        }
 
 
 @st.cache_resource(show_spinner=False)
@@ -142,18 +188,23 @@ def interpret_labels(labels: list[tuple[str, float]]) -> ValidationResult:
     ):
         return ValidationResult(
             True, True, fish_total, best_fish[0].replace("_", " "),
-            "A fish-related ImageNet category was detected. Validation confirms a likely fish, not specifically a catfish.",
+            "The generic ImageNet screen found fish-related visual evidence. "
+            "This confirms only a likely fish, not catfish species or growth stage.",
             "accepted",
         )
     if top_score >= CONFIDENT_NON_FISH_THRESHOLD and not fish_is_top_label:
         return ValidationResult(
             False, False, top_score, top_label.replace("_", " "),
-            "No fish was detected in this image. Please upload a clear photograph containing one fish.",
+            "The generic ImageNet screen did not detect one of its supported fish "
+            "categories. Genuine catfish can be rejected because ImageNet has no "
+            "catfish class. No growth-stage prediction was run.",
             "rejected",
         )
     return ValidationResult(
         False, False, fish_total, top_label.replace("_", " "),
-        "We could not confidently confirm that this image contains a fish. Try another image with the fish centred and clearly visible.",
+        "The generic ImageNet screen could not confirm fish presence. Genuine "
+        "catfish can remain uncertain because ImageNet has no catfish class. Try "
+        "a clear, centred side-view image. No growth-stage prediction was run.",
         "uncertain",
     )
 
@@ -166,5 +217,14 @@ def validate_image(data: bytes, model) -> ValidationResult:
         return ValidationResult(False, False, 0.0, "invalid image", str(exc), "rejected")
     quality_reason = quality_rejection_reason(measure_quality(image))
     if quality_reason:
-        return ValidationResult(False, False, 0.0, "poor image quality", quality_reason, "rejected")
+        if quality_reason.startswith("The image is too small"):
+            label = "image too small"
+            status = "rejected"
+        elif quality_reason.startswith("The image appears blank"):
+            label = "insufficient visual detail"
+            status = "rejected"
+        else:
+            label = "image quality warning"
+            status = "quality_warning"
+        return ValidationResult(False, False, 0.0, label, quality_reason, status)
     return interpret_labels(_classify(image, model))

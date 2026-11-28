@@ -1,0 +1,72 @@
+{
+  "images": 357,
+  "independent_fish": 117,
+  "images_by_class": {
+    "adult": 104,
+    "fingerling": 106,
+    "juvenile": 147
+  },
+  "fish_by_class": {
+    "adult": 33,
+    "fingerling": 35,
+    "juvenile": 49
+  },
+  "missing_measurements": {
+    "SL_cm": 0,
+    "TL_cm": 0,
+    "Weight_g": 0
+  },
+  "exact_duplicate_groups": 2,
+  "exact_duplicate_images": 4,
+  "split_source": "recovered original fish-grouped split",
+  "splits": {
+    "train": {
+      "images": 249,
+      "fish": 81,
+      "images_by_class": {
+        "adult": 74,
+        "fingerling": 73,
+        "juvenile": 102
+      },
+      "fish_by_class": {
+        "adult": 23,
+        "fingerling": 24,
+        "juvenile": 34
+      }
+    },
+    "test": {
+      "images": 57,
+      "fish": 19,
+      "images_by_class": {
+        "adult": 15,
+        "fingerling": 18,
+        "juvenile": 24
+      },
+      "fish_by_class": {
+        "adult": 5,
+        "fingerling": 6,
+        "juvenile": 8
+      }
+    },
+    "validation": {
+      "images": 51,
+      "fish": 17,
+      "images_by_class": {
+        "adult": 15,
+        "fingerling": 15,
+        "juvenile": 21
+      },
+      "fish_by_class": {
+        "adult": 5,
+        "fingerling": 5,
+        "juvenile": 7
+      }
+    }
+  },
+  "leakage_check": "PASS: fish_id sets are pairwise disjoint",
+  "measurement_units": {
+    "SL_cm": "cm",
+    "TL_cm": "cm",
+    "Weight_g": "g"
+  }
+}

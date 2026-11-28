@@ -36,6 +36,12 @@ in as `admin`, change the initial password in **My profile**, then use the
 administrator dashboard. Use a strong value: this public prototype must not
 use a weak password such as `123`.
 
+If setup does not complete, Streamlit logs a safe category such as
+`incomplete_configuration`, `invalid_email`, `weak_password`,
+`email_conflict`, `username_conflict`, `administrator_conflict`, or
+`database_error`; it never logs the password or hash. Enter the two keys at the
+root of the Streamlit Secrets editor, not inside a TOML table.
+
 ### Administrator management
 
 Run administrative scripts only from a trusted operator machine or server using the same SQLite data directory as the app. The default local database is `data/catfish.db`. Before running a script, ensure `CATFISH_DATABASE_URL` is unset:
@@ -70,8 +76,9 @@ checks that it is a usable image containing a likely fish, and then estimates:
 - total length in centimetres; and
 - weight in grams.
 
-The estimates come from the existing multi-output InceptionV3 model stored in
-`InceptionV3_best_model.weights.h5`. They are decision-support estimates, not a
+The estimates come from a verified EfficientNetB0 multitask model. The
+application is designed for African catfish images; it predicts developmental
+stage, not biological species. Results are decision-support estimates, not a
 replacement for direct physical measurement.
 
 ## Safety features
@@ -103,11 +110,11 @@ Validation and presentation thresholds are centralised in `src/config.py`:
 | Minimum top fish probability | 0.08 | Require a meaningful fish category |
 | Minimum combined fish probability | 0.12 | Require supporting fish evidence |
 | Confident non-fish probability | 0.30 | Clearly reject a dominant non-fish label |
-| Growth-stage warning | below 0.60 | Mark low-confidence attribute results |
 
 The validator confirms only a **likely generic fish**. It does not reliably
-identify catfish species. ImageNet classification is an additional safeguard,
+identify catfish species. ImageNet classification is an internal input gate,
 not a perfect object detector, and unusual fish photographs may be rejected.
+Its score, raw label, and class probabilities are not shown in the ordinary UI.
 
 ```text
 Upload / camera
@@ -119,24 +126,24 @@ File and quality checks ──fail──▶ Explain rejection and stop
 MobileNetV2 fish check ──no/uncertain──▶ Explain rejection and stop
       │
       ▼
-Existing InceptionV3 attribute model
+Verified EfficientNetB0 multitask model
       │
       ▼
-Growth-stage probabilities + length and weight estimates
+Developmental stage + length and weight estimates
 ```
 
 ## Model architecture
 
-The attribute model preserves the architecture expected by the supplied weights:
+The attribute model uses an ImageNet-pretrained EfficientNetB0 shared backbone,
+global-average pooling, batch normalization, dropout, and a 192-unit Swish head.
+It emits a three-class softmax developmental-stage result and three independent
+regression outputs for standard length, total length, and weight.
 
-- frozen ImageNet InceptionV3 feature extractor without its original top;
-- flattened features;
-- a 64-unit ReLU classification branch and three-class softmax output;
-- a separate 64-unit ReLU regression branch and three linear outputs.
-
-The original preprocessing is preserved: RGB conversion, resize to 224 × 224,
-float conversion, division by 255, and a leading batch dimension. No inverse
-target scaling is applied because the repository contains no evidence of one.
+Training and inference both apply EXIF correction, RGB conversion, and
+aspect-preserving resize-with-padding to 224 × 224 pixels in the 0–255 range.
+Length targets use training-only standardization; weight uses log1p followed by
+training-only standardization. Companion scaler metadata reverses these
+transforms after inference.
 Negative or non-finite physical predictions are rejected instead of displayed.
 Classification probabilities must be finite, stay between zero and one, and
 sum to approximately one. If total length is estimated below standard length,
@@ -154,10 +161,12 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The supplied InceptionV3 checkpoint is self-contained and does not require an
-ImageNet download. The independent MobileNetV2 fish validator requires two
-verified local ImageNet assets: the `1.0_224` top-classifier checkpoint and
-the ImageNet class-index JSON. The defaults are the normal Keras cache paths:
+The EfficientNetB0 deployment model is self-contained in its `.keras` file and
+is verified with its manifest before loading. The independent MobileNetV2 fish validator uses the original
+Keras ImageNet assets: the `1.0_224` top-classifier checkpoint and the ImageNet
+class-index JSON. If they are absent from the normal Keras cache, the app
+downloads them from the official TensorFlow/Keras URLs and verifies fixed
+SHA-256 hashes before loading. The normal cache paths are:
 
 ```text
 ~/.keras/models/mobilenet_v2_weights_tf_dim_ordering_tf_kernels_1.0_224.h5
@@ -165,10 +174,11 @@ the ImageNet class-index JSON. The defaults are the normal Keras cache paths:
 ```
 
 For an explicit deployment location, set `CATFISH_MOBILENET_WEIGHTS_PATH` and
-`CATFISH_IMAGENET_CLASS_INDEX_PATH`. The app checks SHA-256 integrity before
-loading and fails closed if either asset is absent or invalid; it never falls
-back to randomly initialized weights. No paid API or remote inference service
-is used at runtime.
+`CATFISH_IMAGENET_CLASS_INDEX_PATH`. Explicit paths must already contain the
+verified assets; the app fails closed if either is absent or invalid. No
+randomly initialized validator is ever used. The public sources are
+`https://storage.googleapis.com/tensorflow/keras-applications/mobilenet_v2/`
+and `https://storage.googleapis.com/download.tensorflow.org/data/imagenet_class_index.json`.
 
 The fish validator uses
 [MobileNetV2 from Keras Applications](https://keras.io/api/applications/mobilenet/#mobilenetv2-function),
@@ -179,10 +189,14 @@ for inference.
 
 ## Run
 
-Ensure the trained file exists at the repository root:
+Ensure the verified deployment bundle exists:
 
 ```text
-InceptionV3_best_model.weights.h5
+artifacts/efficientnetb0_multitask/model.keras
+artifacts/efficientnetb0_multitask/class_names.json
+artifacts/efficientnetb0_multitask/biometric_scalers.json
+artifacts/efficientnetb0_multitask/preprocessing.json
+artifacts/efficientnetb0_multitask/manifest.json
 ```
 
 Then start the application:
@@ -206,19 +220,20 @@ pytest -q
 
 The suite covers valid/RGB image loading, bad files, small and blank images,
 blur rejection, fish/non-fish/uncertain label decisions, preprocessing shape,
-prediction output shapes, missing weights, and invalid physical outputs.
+prediction output shapes, bundle integrity, scaler inversion, grouped-split
+leakage prevention, result rendering, persistence, and invalid physical outputs.
 
 ## Project structure
 
 ```text
 app.py                         Streamlit entry point
 assets/logo.jpeg               Existing application logo
-InceptionV3_best_model.weights.h5
+artifacts/efficientnetb0_multitask/  Verified deployment bundle and evaluation artefacts
 src/config.py                  Paths and named thresholds
 src/analysis.py                Validation-first inference boundary
 src/preprocessing.py           Safe decoding, quality checks, preprocessing
 src/image_validator.py         Cached MobileNetV2 fish gate
-src/model.py                   Preserved attribute-model architecture/loading
+src/model.py                   EfficientNetB0 architecture and verified bundle loading
 src/prediction.py              Output validation and typed results
 src/ui.py                      Streamlit styling and presentation
 tests/                         Fast automated tests
@@ -226,11 +241,13 @@ tests/                         Fast automated tests
 
 ## Known limitations
 
-This repository does not include the training dataset, training script,
-validation metrics, regression-target normalisation details, independent
-accuracy results, or documented out-of-distribution evaluation. Therefore the
-attribute model cannot be reproduced or independently benchmarked from this
-repository alone.
+The private training images and source measurement workbooks are not committed.
+The repository does include the deterministic training script, class and scaler
+metadata, recovered fish-group split manifests, training history, test
+predictions, and evaluation metrics. Reproduction still requires authorized
+access to the source dataset. The untouched test split contains only 19 fish,
+so reported accuracy has substantial sampling uncertainty. Image-only biometric
+estimation remains sensitive to camera distance, pose, and missing scale cues.
 
 MobileNetV2 is an image classifier rather than a localisation detector. It can
 miss small, obscured, unusual, or out-of-frame fish and may be influenced by the
