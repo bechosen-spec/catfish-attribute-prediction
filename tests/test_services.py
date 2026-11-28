@@ -84,8 +84,8 @@ def test_analyze_anyway_persists_bypass_and_runs_prediction(session, monkeypatch
     assert "Verification bypassed" in record.validation_reason
 
 
-@pytest.mark.parametrize("label", ["invalid image", "poor image quality"])
-def test_analyze_anyway_cannot_bypass_unreadable_or_quality_failure(session, monkeypatch, label):
+@pytest.mark.parametrize("label", ["invalid image", "image too small", "insufficient visual detail"])
+def test_analyze_anyway_cannot_bypass_unprocessable_image(session, monkeypatch, label):
     user = _user(session)
     failed = ValidationResult(False, False, 0.0, label, "blocked", "rejected")
     load_model = Mock(side_effect=AssertionError("must not load"))
@@ -96,6 +96,21 @@ def test_analyze_anyway_cannot_bypass_unreadable_or_quality_failure(session, mon
     )
     assert experiment.status == "REJECTED" and prediction is None
     load_model.assert_not_called()
+
+
+def test_analyze_anyway_can_override_quality_warning(session, monkeypatch):
+    user = _user(session)
+    warning = ValidationResult(False, False, 0.0, "image quality warning", "too dark", "quality_warning")
+    result = PredictionResult("adult", 0.6, {"fingerling": 0.2, "juvenile": 0.2, "adult": 0.6}, 20.0, 25.0, 300.0)
+    monkeypatch.setattr(services, "validate_image", Mock(return_value=warning))
+    experiment, validation, prediction = services.run_experiment(
+        session, user.id, b"readable", validator=object(), load_model_fn=Mock(return_value=object()),
+        predict_fn=Mock(return_value=result), analyze_anyway=True,
+    )
+    session.commit()
+    record = services.user_experiments(session, user.id)[0]
+    assert experiment.status == "SUCCESS" and prediction == result
+    assert "too dark" in validation.reason and "Verification bypassed" in record.validation_reason
 
 
 def test_user_history_records_remain_readable_after_session_close():

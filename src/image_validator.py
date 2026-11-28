@@ -141,8 +141,8 @@ class ValidationResult:
     @property
     def fish_verification_bypassable(self) -> bool:
         """Only classifier uncertainty/rejection is overrideable, never file or quality errors."""
-        return self.status in {"uncertain", "rejected"} and self.detected_label not in {
-            "invalid image", "poor image quality"
+        return self.status in {"uncertain", "rejected", "quality_warning"} and self.detected_label not in {
+            "invalid image", "poor image quality", "image too small", "insufficient visual detail"
         }
 
 
@@ -217,5 +217,14 @@ def validate_image(data: bytes, model) -> ValidationResult:
         return ValidationResult(False, False, 0.0, "invalid image", str(exc), "rejected")
     quality_reason = quality_rejection_reason(measure_quality(image))
     if quality_reason:
-        return ValidationResult(False, False, 0.0, "poor image quality", quality_reason, "rejected")
+        if quality_reason.startswith("The image is too small"):
+            label = "image too small"
+            status = "rejected"
+        elif quality_reason.startswith("The image appears blank"):
+            label = "insufficient visual detail"
+            status = "rejected"
+        else:
+            label = "image quality warning"
+            status = "quality_warning"
+        return ValidationResult(False, False, 0.0, label, quality_reason, status)
     return interpret_labels(_classify(image, model))

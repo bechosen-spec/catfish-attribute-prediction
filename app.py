@@ -163,7 +163,7 @@ def predict(user):
     outcome = st.session_state.analysis_outcome
     validation = validation_from_payload(outcome["validation"]) if outcome is not None else None
     if outcome is not None and outcome["result"] is None and validation.fish_verification_bypassable:
-        st.warning("Fish verification did not pass. The uploaded image is readable and meets basic quality checks, but the fish classifier may reject genuine catfish.")
+        st.warning(f"Validation warning: {validation.reason} You can still analyze this readable image, but prediction accuracy may be affected.")
         left, right = st.columns(2)
         if left.button("Analyze Anyway", type="primary"):
             try:
