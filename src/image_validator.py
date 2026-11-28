@@ -138,6 +138,13 @@ class ValidationResult:
     reason: str
     status: str
 
+    @property
+    def fish_verification_bypassable(self) -> bool:
+        """Only classifier uncertainty/rejection is overrideable, never file or quality errors."""
+        return self.status in {"uncertain", "rejected"} and self.detected_label not in {
+            "invalid image", "poor image quality"
+        }
+
 
 @st.cache_resource(show_spinner=False)
 def load_validation_model():

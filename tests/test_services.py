@@ -65,6 +65,39 @@ def test_successful_submission_persists_prediction_and_model_version(session, mo
     assert experiment.prediction.model_version.identifier == services.MODEL_IDENTIFIER
 
 
+def test_analyze_anyway_persists_bypass_and_runs_prediction(session, monkeypatch):
+    user = _user(session)
+    rejected = ValidationResult(False, False, 0.8, "golden retriever", "not recognized", "rejected")
+    result = PredictionResult("juvenile", 0.7, {"fingerling": 0.1, "juvenile": 0.7, "adult": 0.2}, 12.0, 15.0, 200.0)
+    monkeypatch.setattr(services, "validate_image", Mock(return_value=rejected))
+    experiment, validation, prediction = services.run_experiment(
+        session, user.id, b"valid catfish bytes", validator=object(),
+        load_model_fn=Mock(return_value=object()), predict_fn=Mock(return_value=result),
+        analyze_anyway=True,
+    )
+    session.commit()
+    record = services.user_experiments(session, user.id)[0]
+    assert experiment.status == "SUCCESS" and prediction == result
+    assert "Verification bypassed" in validation.reason
+    assert record.growth_stage == "juvenile" and record.standard_length_cm == 12.0
+    assert record.total_length_cm == 15.0 and record.weight_g == 200.0
+    assert "Verification bypassed" in record.validation_reason
+
+
+@pytest.mark.parametrize("label", ["invalid image", "poor image quality"])
+def test_analyze_anyway_cannot_bypass_unreadable_or_quality_failure(session, monkeypatch, label):
+    user = _user(session)
+    failed = ValidationResult(False, False, 0.0, label, "blocked", "rejected")
+    load_model = Mock(side_effect=AssertionError("must not load"))
+    monkeypatch.setattr(services, "validate_image", Mock(return_value=failed))
+    experiment, _, prediction = services.run_experiment(
+        session, user.id, b"bad", validator=object(), load_model_fn=load_model,
+        predict_fn=Mock(), analyze_anyway=True,
+    )
+    assert experiment.status == "REJECTED" and prediction is None
+    load_model.assert_not_called()
+
+
 def test_user_history_records_remain_readable_after_session_close():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)

@@ -81,12 +81,21 @@ def run_experiment(
     load_model_fn,
     predict_fn,
     retain_image=False,
+    analyze_anyway=False,
 ):
     started = time.perf_counter()
     exp = Experiment(user_id=user_id)
     session.add(exp)
     session.flush()
     validation = validate_image(data, validator)
+    can_bypass = validation.fish_verification_bypassable
+    if analyze_anyway and not validation.is_valid and can_bypass:
+        validation = type(validation)(
+            validation.is_valid, validation.is_fish, validation.confidence,
+            validation.detected_label,
+            f"Verification bypassed by user. Original verification result: {validation.reason}",
+            validation.status,
+        )
     exp.validation = ImageValidationResult(
         is_valid=validation.is_valid,
         is_fish=validation.is_fish,
@@ -95,17 +104,21 @@ def run_experiment(
         reason=validation.reason,
         status=validation.status,
     )
-    if not validation.is_valid:
+    if not validation.is_valid and (not analyze_anyway or not can_bypass):
         exp.status = "REJECTED"
         exp.processing_ms = round((time.perf_counter() - started) * 1000)
         session.flush()
         return exp, validation, None
     try:
-        prediction = predict_if_valid(
-            data,
-            validation,
-            load_model_fn=load_model_fn,
-            predict_fn=predict_fn,
+        prediction = (
+            predict_fn(data, load_model_fn())
+            if analyze_anyway and not validation.is_valid and can_bypass
+            else predict_if_valid(
+                data,
+                validation,
+                load_model_fn=load_model_fn,
+                predict_fn=predict_fn,
+            )
         )
         exp.prediction = PredictionResultRecord(
             experiment_id=exp.id,
