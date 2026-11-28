@@ -74,6 +74,27 @@ for k,v in {
 }.items():
     st.session_state.setdefault(k, v)
 
+# Streamlit Cloud can retain session-state instances created by the previous
+# source revision during a hot reload. Never keep Python model objects there.
+if st.session_state.get("analysis_state_contract") != 2:
+    st.session_state.analysis_image_hash = None
+    st.session_state.analysis_outcome = None
+    st.session_state.analysis_state_contract = 2
+
+def validation_payload(result):
+    return {
+        "is_valid": result.is_valid,
+        "is_fish": result.is_fish,
+        "confidence": result.confidence,
+        "detected_label": result.detected_label,
+        "reason": result.reason,
+        "status": result.status,
+    }
+
+def validation_from_payload(payload):
+    from src.image_validator import ValidationResult
+    return ValidationResult(**payload)
+
 def me():
     if not st.session_state.auth_user_id: return None
     with session_scope() as s: return s.get(User,st.session_state.auth_user_id)
@@ -131,7 +152,7 @@ def predict(user):
                     )
                     status = exp.status
             st.session_state.analysis_outcome = {
-                "validation": val,
+                "validation": validation_payload(val),
                 "result": result,
                 "status": status,
             }
@@ -140,7 +161,8 @@ def predict(user):
             st.error(str(exc))
 
     outcome = st.session_state.analysis_outcome
-    if outcome is not None and outcome["result"] is None and outcome["validation"].fish_verification_bypassable:
+    validation = validation_from_payload(outcome["validation"]) if outcome is not None else None
+    if outcome is not None and outcome["result"] is None and validation.fish_verification_bypassable:
         st.warning("Fish verification did not pass. The uploaded image is readable and meets basic quality checks, but the fish classifier may reject genuine catfish.")
         left, right = st.columns(2)
         if left.button("Analyze Anyway", type="primary"):
@@ -156,7 +178,7 @@ def predict(user):
                             analyze_anyway=True,
                         )
                         status = exp.status
-                st.session_state.analysis_outcome = {"validation": val, "result": result, "status": status, "bypassed": True}
+                st.session_state.analysis_outcome = {"validation": validation_payload(val), "result": result, "status": status, "bypassed": True}
                 st.rerun()
             except (ValidationModelLoadError, ModelLoadError) as exc:
                 st.error(str(exc))
@@ -165,7 +187,7 @@ def predict(user):
             st.session_state.analysis_outcome = None
             st.rerun()
     if outcome is not None:
-        render_validation_details(outcome["validation"])
+        render_validation_details(validation)
         if outcome["result"] is not None:
             if outcome.get("bypassed"):
                 st.caption("Fish verification was bypassed at your request; treat this estimate as unverified.")
